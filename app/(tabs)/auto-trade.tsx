@@ -1,0 +1,450 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Picker } from '@react-native-picker/picker';
+
+import { PlanUsageBanner } from '@/components/PlanUsageBanner';
+import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { apiFetch } from '@/lib/api';
+import { describePlanError } from '@/lib/plan-errors';
+import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
+import { buttonLabelText, buttonLayout } from '@/constants/buttons';
+import { theme } from '@/constants/theme';
+
+type StrategyId = string;
+
+type BrokerAccount = {
+  id: string;
+  displayName?: string;
+  brokerName: string;
+  accountLogin: string;
+  connectionStatus: string;
+};
+type StrategyDefinition = { id: StrategyId; name: string };
+type AutoTradeSession = {
+  id?: string;
+  accountId: string;
+  enabled: boolean;
+  symbol: string;
+  volume: number;
+  strategyId: StrategyId;
+  timeframe?: number;
+  telegramAlertsEnabled?: boolean;
+  lastError?: string;
+  lastSignal?: string;
+};
+
+type EngineRunMode = 'off' | 'trade' | 'telegram' | 'both';
+
+const DEFAULT_SYMBOL = 'XAUUSD';
+const DEFAULT_VOLUME = 0.01;
+const DEFAULT_TF = 5;
+const DEFAULT_STRATEGY: StrategyId = 'GOLD_SCALP';
+
+function runModeFromSession(row: AutoTradeSession | null | undefined): EngineRunMode {
+  if (!row) return 'both';
+  const tg = Boolean(row.telegramAlertsEnabled);
+  const tr = Boolean(row.enabled);
+  if (tr && tg) return 'both';
+  if (tr) return 'trade';
+  if (tg) return 'telegram';
+  return 'off';
+}
+
+function flagsFromRunMode(mode: EngineRunMode) {
+  return {
+    enabled: mode === 'trade' || mode === 'both',
+    telegramAlertsEnabled: mode === 'telegram' || mode === 'both',
+  };
+}
+
+function sessionRunning(row: AutoTradeSession | undefined): boolean {
+  if (!row) return false;
+  return Boolean(row.enabled) || Boolean(row.telegramAlertsEnabled);
+}
+
+function strategyName(catalog: StrategyDefinition[], id: string): string {
+  return catalog.find((s) => s.id === id)?.name ?? id.replaceAll('_', ' ');
+}
+
+export default function AutoTradeScreen() {
+  const { token } = useAuth();
+  const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
+  const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
+  const [sessions, setSessions] = useState<AutoTradeSession[]>([]);
+  const [editAccountId, setEditAccountId] = useState('');
+  const [strategyId, setStrategyId] = useState<StrategyId>(DEFAULT_STRATEGY);
+  const [timeframe, setTimeframe] = useState(DEFAULT_TF);
+  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
+  const [volume, setVolume] = useState(DEFAULT_VOLUME);
+  const [runMode, setRunMode] = useState<EngineRunMode>('both');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  const connected = useMemo(
+    () => accounts.filter((a) => a.connectionStatus === 'CONNECTED'),
+    [accounts],
+  );
+
+  const runningCount = useMemo(
+    () => connected.filter((a) => sessionRunning(sessions.find((s) => s.accountId === a.id))).length,
+    [connected, sessions],
+  );
+
+  const sessionFor = useCallback(
+    (accountId: string) => sessions.find((s) => s.accountId === accountId),
+    [sessions],
+  );
+
+  const syncFormToAccount = useCallback(
+    (accountId: string, rows: AutoTradeSession[]) => {
+      const row = rows.find((s) => s.accountId === accountId);
+      if (row) {
+        setStrategyId(row.strategyId);
+        setTimeframe(row.timeframe ?? DEFAULT_TF);
+        setSymbol(row.symbol);
+        setVolume(row.volume);
+        setRunMode(runModeFromSession(row));
+      } else {
+        setStrategyId(DEFAULT_STRATEGY);
+        setTimeframe(DEFAULT_TF);
+        setSymbol(DEFAULT_SYMBOL);
+        setVolume(DEFAULT_VOLUME);
+        setRunMode('both');
+      }
+    },
+    [],
+  );
+
+  const loadAll = useCallback(async () => {
+    if (!token) return;
+    setError('');
+    try {
+      const [acc, cat, rows] = await Promise.all([
+        apiFetch<BrokerAccount[]>('/brokers/accounts', { token }),
+        apiFetch<StrategyDefinition[]>('/strategies/catalog', { token }),
+        apiFetch<AutoTradeSession[]>('/auto-trade', { token }),
+      ]);
+      setAccounts(acc);
+      setCatalog(cat);
+      setSessions(rows);
+
+      const firstConnected = acc.find((a) => a.connectionStatus === 'CONNECTED')?.id ?? '';
+      setEditAccountId((current) => {
+        const pick = current && acc.some((a) => a.id === current) ? current : firstConnected;
+        if (pick) syncFormToAccount(pick, rows);
+        return pick || current;
+      });
+    } catch (e) {
+      setError(describePlanError(e, 'Load failed'));
+    }
+  }, [token, syncFormToAccount]);
+
+  useEffect(() => {
+    void loadAll();
+    const timer = setInterval(() => void loadAll(), 20_000);
+    return () => clearInterval(timer);
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (editAccountId) syncFormToAccount(editAccountId, sessions);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when user picks another account
+  }, [editAccountId]);
+
+  async function postAutoTrade(
+    accountId: string,
+    body: {
+      enabled: boolean;
+      telegramAlertsEnabled: boolean;
+      strategyId: string;
+      symbol: string;
+      volume: number;
+      timeframe: number;
+      preserveRuntime?: boolean;
+    },
+  ) {
+    return apiFetch<AutoTradeSession>('/auto-trade', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ accountId, ...body }),
+    });
+  }
+
+  async function startAccount(accountId: string, modeOverride?: EngineRunMode) {
+    const existing = sessionFor(accountId);
+    const isEditing = accountId === editAccountId;
+    const mode = modeOverride ?? (isEditing ? (runMode === 'off' ? 'both' : runMode) : runModeFromSession(existing) === 'off' ? 'both' : runModeFromSession(existing));
+    const flags = flagsFromRunMode(mode);
+    const strategy = isEditing ? strategyId : existing?.strategyId ?? DEFAULT_STRATEGY;
+    const sym = isEditing ? symbol : existing?.symbol ?? DEFAULT_SYMBOL;
+    const vol = isEditing ? volume : existing?.volume ?? DEFAULT_VOLUME;
+    const tf = isEditing ? timeframe : existing?.timeframe ?? DEFAULT_TF;
+
+    setBusy(accountId);
+    setError('');
+    try {
+      const updated = await postAutoTrade(accountId, {
+        ...flags,
+        strategyId: strategy,
+        symbol: sym,
+        volume: vol,
+        timeframe: tf,
+      });
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.accountId !== accountId);
+        return [updated, ...next];
+      });
+    } catch (e) {
+      setError(describePlanError(e, 'Start failed'));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function stopAccount(accountId: string) {
+    const existing = sessionFor(accountId);
+    if (!existing) return;
+    setBusy(accountId);
+    setError('');
+    try {
+      const updated = await postAutoTrade(accountId, {
+        enabled: false,
+        telegramAlertsEnabled: false,
+        strategyId: existing.strategyId,
+        symbol: existing.symbol,
+        volume: existing.volume,
+        timeframe: existing.timeframe ?? DEFAULT_TF,
+      });
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.accountId !== accountId);
+        return [updated, ...next];
+      });
+    } catch (e) {
+      setError(describePlanError(e, 'Stop failed'));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function onSaveSettings() {
+    if (!editAccountId) return;
+    const existing = sessionFor(editAccountId);
+    const running = sessionRunning(existing);
+    const flags = flagsFromRunMode(runMode);
+    setBusy('save');
+    setError('');
+    try {
+      const updated = await postAutoTrade(editAccountId, {
+        enabled: running ? existing!.enabled : flags.enabled,
+        telegramAlertsEnabled: running ? Boolean(existing!.telegramAlertsEnabled) : flags.telegramAlertsEnabled,
+        strategyId,
+        symbol,
+        volume,
+        timeframe,
+        preserveRuntime: running,
+      });
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.accountId !== editAccountId);
+        return [updated, ...next];
+      });
+    } catch (e) {
+      setError(describePlanError(e, 'Save failed'));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const editSession = editAccountId ? sessionFor(editAccountId) : undefined;
+
+  return (
+    <Screen scroll>
+      <View>
+        <Eyebrow>AI EXECUTION</Eyebrow>
+        <Title>Auto trade</Title>
+        <Hint>
+          Multiple accounts can run together — each account has its own strategy and timeframe. Backend runs every ~45s
+          per active session.
+        </Hint>
+      </View>
+
+      <PlanUsageBanner />
+
+      <Text style={styles.summary}>
+        <Text style={styles.summaryStrong}>{runningCount}</Text>
+        {` / ${connected.length} accounts running · MetaRPC: one connected terminal per account`}
+      </Text>
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      {connected.length === 0 ? (
+        <Card>
+          <Text style={styles.warn}>Connect MT5 accounts on the web app, then pull to refresh Accounts tab.</Text>
+        </Card>
+      ) : (
+        <>
+          <Text style={styles.sectionTitle}>Accounts — start / stop</Text>
+          {connected.map((acc) => {
+            const row = sessionFor(acc.id);
+            const on = sessionRunning(row);
+            const label = brokerAccountLabel(acc);
+            const meta = row
+              ? `${strategyName(catalog, row.strategyId)} · ${row.symbol} · ${timeframeLabel(row.timeframe ?? DEFAULT_TF)}`
+              : 'Not configured — tap Start (uses setup below if selected)';
+            return (
+              <Card key={acc.id}>
+                <View style={styles.cardHead}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.accName}>{label}</Text>
+                    <Text style={styles.accMeta}>{meta}</Text>
+                    {row?.lastSignal ? (
+                      <Text style={styles.signal}>Signal: {row.lastSignal}</Text>
+                    ) : null}
+                    {row?.lastError && on ? <Text style={styles.warnSmall}>{row.lastError}</Text> : null}
+                  </View>
+                  <View style={[styles.statusDot, on ? styles.statusOn : styles.statusOff]} />
+                </View>
+                <View style={styles.cardActions}>
+                  {on ? (
+                    <PrimaryButton
+                      fill
+                      label="Stop"
+                      variant="danger"
+                      disabled={!!busy}
+                      loading={busy === acc.id}
+                      onPress={() => void stopAccount(acc.id)}
+                    />
+                  ) : (
+                    <PrimaryButton
+                      fill
+                      label="Start"
+                      disabled={!!busy}
+                      loading={busy === acc.id}
+                      onPress={() => void startAccount(acc.id)}
+                    />
+                  )}
+                  <PrimaryButton
+                    fill
+                    label="Setup"
+                    variant="ghost"
+                    disabled={!!busy}
+                    onPress={() => setEditAccountId(acc.id)}
+                  />
+                </View>
+              </Card>
+            );
+          })}
+
+          <Text style={styles.sectionTitle}>Setup — selected account</Text>
+          <Card>
+            <Text style={styles.label}>Edit account</Text>
+            <View style={styles.pickerWrap}>
+              <Picker
+                selectedValue={editAccountId}
+                onValueChange={(v) => setEditAccountId(String(v))}
+                dropdownIconColor={theme.mint}
+                style={styles.picker}
+              >
+                {connected.map((a) => (
+                  <Picker.Item key={a.id} label={brokerAccountLabel(a)} value={a.id} />
+                ))}
+              </Picker>
+            </View>
+
+            <Text style={styles.label}>Strategy</Text>
+            <View style={styles.pickerWrap}>
+              <Picker
+                selectedValue={strategyId}
+                onValueChange={(v) => setStrategyId(String(v))}
+                dropdownIconColor={theme.mint}
+                style={styles.picker}
+              >
+                {catalog.map((s) => (
+                  <Picker.Item key={s.id} label={s.name} value={s.id} />
+                ))}
+              </Picker>
+            </View>
+
+            <Text style={styles.label}>Timeframe</Text>
+            <View style={styles.pickerWrap}>
+              <Picker
+                selectedValue={timeframe}
+                onValueChange={(v) => setTimeframe(Number(v))}
+                dropdownIconColor={theme.mint}
+                style={styles.picker}
+              >
+                {TIMEFRAME_OPTIONS.map((t) => (
+                  <Picker.Item key={t.value} label={t.label} value={t.value} />
+                ))}
+              </Picker>
+            </View>
+
+            <Text style={styles.label}>Run mode (when you Start this account)</Text>
+            <View style={styles.modeRow}>
+              {(['trade', 'telegram', 'both'] as const).map((mode) => (
+                <Pressable
+                  key={mode}
+                  onPress={() => setRunMode(mode)}
+                  style={[styles.modeChip, runMode === mode && styles.modeChipActive]}
+                >
+                  <Text style={styles.modeChipText}>
+                    {mode === 'trade' ? 'MT5' : mode === 'telegram' ? 'Telegram' : 'Both'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {editSession?.enabled && editSession.strategyId !== strategyId ? (
+              <Text style={styles.warnSmall}>
+                Account is running {strategyName(catalog, editSession.strategyId)}. Save applies strategy only after Stop
+                or uses preserve while running.
+              </Text>
+            ) : null}
+          </Card>
+
+          <PrimaryButton
+            label="Save setup for this account"
+            variant="ghost"
+            onPress={() => void onSaveSettings()}
+            loading={busy === 'save'}
+            disabled={!editAccountId || !!busy}
+          />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  summary: { color: theme.muted, fontSize: 12, lineHeight: 18 },
+  summaryStrong: { color: theme.mint, fontWeight: '700' },
+  sectionTitle: { color: theme.text, fontSize: 14, fontWeight: '600', marginTop: 4 },
+  label: { color: theme.muted, fontSize: 12, marginTop: 4 },
+  pickerWrap: {
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#111614',
+  },
+  picker: { color: theme.text },
+  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  modeChip: {
+    ...buttonLayout.chip,
+    borderWidth: 1,
+    borderColor: theme.line,
+  },
+  modeChipActive: { borderColor: theme.mint, backgroundColor: theme.mintDim },
+  modeChipText: buttonLabelText('chip', theme.text),
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  accName: { color: theme.text, fontSize: 15, fontWeight: '600' },
+  accMeta: { color: theme.muted, fontSize: 12, marginTop: 4 },
+  signal: { color: theme.mint, fontSize: 11, marginTop: 4 },
+  statusDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
+  statusOn: { backgroundColor: theme.mint },
+  statusOff: { backgroundColor: theme.quiet },
+  cardActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  warn: { color: theme.red, fontSize: 13 },
+  warnSmall: { color: theme.red, fontSize: 11, marginTop: 8 },
+  error: { color: theme.red, fontSize: 12 },
+});

@@ -1,0 +1,102 @@
+/**
+ * Unlimited local APK builds (no Expo EAS quota).
+ * Requires: JDK 17+, Android SDK (Android Studio), ANDROID_HOME set.
+ */
+import { copyFileSync, mkdirSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+import { loadProjectEnv, root } from './load-env.mjs';
+import { ensureAndroidEnv } from './check-android-env.mjs';
+import { warnIfProjectPathTooLongForCodegen } from './warn-short-project-path.mjs';
+import { patchAndroidAppCmake } from './patch-android-app-cmake.mjs';
+import { applyCmakeShortPathPatch } from './patch-android-cmake-short-path.mjs';
+import { patchWorkletsWindowsPaths } from './patch-worklets-win-path.mjs';
+import { cleanNativeCmakeCaches, stopGradleDaemon } from './win-short-path.mjs';
+
+process.env.TRADEAI_CHECK_ANDROID_IMPORT = '1';
+loadProjectEnv();
+
+if (!ensureAndroidEnv({ quiet: true })) {
+  process.exit(1);
+}
+
+const variant = (process.argv[2] ?? 'debug').toLowerCase();
+if (variant !== 'debug' && variant !== 'release') {
+  console.error('Usage: node scripts/build-apk.mjs [debug|release]');
+  process.exit(1);
+}
+
+function run(cmd, args, cwd = root) {
+  const result = spawnSync(cmd, args, {
+    cwd,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    env: { ...process.env },
+  });
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+console.log(`\n[trade-ai-mobile] API URL for this APK: ${process.env.EXPO_PUBLIC_API_URL ?? '(default localhost:4000)'}\n`);
+warnIfProjectPathTooLongForCodegen();
+
+console.log('[0/4] Trade Nexus icon & splash assets…');
+run('node', [path.join(root, 'scripts', 'generate-brand-assets.mjs')]);
+
+const androidDir = path.join(root, 'android');
+if (!existsSync(androidDir)) {
+  console.log('[1/4] expo prebuild (android)…');
+  run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install']);
+} else {
+  console.log('[1/4] Sync icon/splash into existing android/…');
+  run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install']);
+}
+
+if (variant === 'release') {
+  const patch = path.join(root, 'scripts', 'patch-android-local-release.mjs');
+  run('node', [patch]);
+}
+
+applyCmakeShortPathPatch();
+if (process.platform === 'win32' && !patchWorkletsWindowsPaths()) {
+  process.exit(1);
+}
+if (process.platform === 'win32' && !patchAndroidAppCmake()) {
+  process.exit(1);
+}
+
+console.log(`[2/3] Gradle assemble${variant === 'release' ? 'Release' : 'Debug'}…`);
+if (process.platform === 'win32') {
+  console.log('[2/3] Windows: stop Gradle daemon + wipe native CMake caches…');
+  if (existsSync(androidDir)) stopGradleDaemon(androidDir);
+  cleanNativeCmakeCaches(root);
+}
+
+const gradle = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+const task = variant === 'release' ? 'assembleRelease' : 'assembleDebug';
+const gradleArgs = [
+  task,
+  '-PreactNativeArchitectures=arm64-v8a',
+  '--no-configuration-cache',
+  '-Dorg.gradle.configuration-cache=false',
+];
+run(gradle, gradleArgs, androidDir);
+
+const apkRel =
+  variant === 'release'
+    ? 'app/build/outputs/apk/release/app-release.apk'
+    : 'app/build/outputs/apk/debug/app-debug.apk';
+const apkSrc = path.join(androidDir, apkRel);
+if (!existsSync(apkSrc)) {
+  console.error('APK not found at', apkSrc);
+  process.exit(1);
+}
+
+const outDir = path.join(root, 'dist');
+mkdirSync(outDir, { recursive: true });
+const stamp = new Date().toISOString().slice(0, 10);
+const apkName = `TradeAI-Pro-${variant}-${stamp}.apk`;
+const apkDest = path.join(outDir, apkName);
+copyFileSync(apkSrc, apkDest);
+
+console.log(`[3/3] Done:\n  ${apkDest}\n`);

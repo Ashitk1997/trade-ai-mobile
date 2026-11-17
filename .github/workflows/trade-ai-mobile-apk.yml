@@ -1,0 +1,55 @@
+# Source of truth for mobile APK. Sync to repo root: node scripts/sync-github-workflows.mjs
+# Free APK artifact on GitHub (manual or daily schedule). No Expo EAS quota.
+# Set repository variable EXPO_PUBLIC_API_URL (e.g. http://YOUR_SERVER:4000) for real devices.
+name: TradeAI Mobile APK
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * *' # 08:30 IST daily — delete this block to disable
+  push:
+    branches: [main, master]
+    paths:
+      - 'trade-ai-mobile/**'
+      - '.github/workflows/trade-ai-mobile-apk.yml'
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: trade-ai-mobile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: trade-ai-mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install SDK packages
+        uses: android-actions/setup-android@v3
+
+      - name: npm install
+        run: npm ci
+
+      - name: Write .env for build
+        run: |
+          echo "EXPO_PUBLIC_API_URL=${{ vars.EXPO_PUBLIC_API_URL || 'http://localhost:4000' }}" >> .env
+
+      - name: Build debug APK (unlimited local recipe)
+        run: node scripts/build-apk.mjs debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradeAI-Pro-apk
+          path: trade-ai-mobile/dist/*.apk
+          retention-days: 30

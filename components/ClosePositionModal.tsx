@@ -1,0 +1,124 @@
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { PrimaryButton } from '@/components/ui';
+import { partialPercentOf, parseCloseLotsInput } from '@/lib/close-volume';
+import type { OpenPositionRow } from '@/components/open-positions';
+import { theme } from '@/constants/theme';
+
+export function ClosePositionModal({
+  row,
+  lots,
+  busy,
+  onChangeLots,
+  onClose,
+  onConfirm,
+}: {
+  row: OpenPositionRow | null;
+  lots: string;
+  busy: boolean;
+  onChangeLots: (value: string) => void;
+  onClose: () => void;
+  onConfirm: (volume: number) => void;
+}) {
+  if (!row) return null;
+
+  const parsed = parseCloseLotsInput(lots, row.volume);
+  const invalid = lots.trim() !== '' && parsed === null;
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <Text style={styles.title}>Close position</Text>
+          <Text style={styles.meta}>
+            #{row.ticket} {row.symbol} {row.side} · open {row.volume} lots
+          </Text>
+          <Text style={styles.label}>Lots to close (full = {row.volume})</Text>
+          <TextInput
+            style={styles.input}
+            value={lots}
+            onChangeText={onChangeLots}
+            keyboardType="decimal-pad"
+            placeholder={String(row.volume)}
+            placeholderTextColor={theme.quiet}
+          />
+          <View style={styles.chips}>
+            {([
+              ['25%', 0.25],
+              ['50%', 0.5],
+              ['100%', 1],
+            ] as const).map(([label, pct]) => (
+              <Pressable
+                key={label}
+                style={styles.chip}
+                onPress={() => onChangeLots(partialPercentOf(row.volume, pct))}
+              >
+                <Text style={styles.chipText}>{label}</Text>
+              </Pressable>
+            ))}
+            <Pressable style={styles.chip} onPress={() => onChangeLots(String(row.volume))}>
+              <Text style={styles.chipText}>Full</Text>
+            </Pressable>
+          </View>
+          {invalid ? <Text style={styles.error}>Enter 0.01 to {row.volume} lots, or Full.</Text> : null}
+          <View style={styles.actions}>
+            <PrimaryButton label="Cancel" variant="ghost" onPress={onClose} disabled={busy} fill />
+            <PrimaryButton
+              label={busy ? 'Closing…' : parsed === 0 ? 'Close full' : 'Close partial'}
+              variant="danger"
+              onPress={() => {
+                if (parsed === null) return;
+                onConfirm(parsed);
+              }}
+              loading={busy}
+              disabled={busy || parsed === null}
+              fill
+            />
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  sheet: {
+    backgroundColor: theme.panel,
+    borderColor: theme.line,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    gap: 8,
+  },
+  title: { color: theme.text, fontSize: 17, fontWeight: '700' },
+  meta: { color: theme.muted, fontSize: 13, lineHeight: 18 },
+  label: { color: theme.muted, fontSize: 12, marginTop: 6 },
+  input: {
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: theme.text,
+    backgroundColor: '#111614',
+    fontSize: 14,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.line,
+    backgroundColor: '#111614',
+  },
+  chipText: { color: theme.text, fontSize: 12, fontWeight: '600' },
+  error: { color: theme.red, fontSize: 11 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+});

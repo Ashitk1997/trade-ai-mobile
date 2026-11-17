@@ -1,70 +1,302 @@
+import { router, Tabs, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Link, Tabs } from 'expo-router';
-import { Platform, Pressable } from 'react-native';
+import type { ComponentProps } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Modal, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 
-import Colors from '@/constants/Colors';
-import { useColorScheme } from '@/components/useColorScheme';
-import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { useAuth } from '@/context/AuthContext';
+import { useAppTheme } from '@/context/AppThemeContext';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+type SymbolName = ComponentProps<typeof SymbolView>['name'];
+
+type TabScreenName = 'dashboard' | 'positions' | 'manual-trade' | 'auto-trade' | 'strategies';
+
+type MenuRoute =
+  | '/(menu)/accounts'
+  | '/(menu)/reports'
+  | '/(menu)/chart'
+  | '/(menu)/backtest'
+  | '/(menu)/plan'
+  | '/(menu)/profile';
+
+type DrawerLink =
+  | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
+  | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'menu'; route: MenuRoute } };
+
+const drawerSections: { title: string; links: DrawerLink[] }[] = [
+  {
+    title: 'Trade',
+    links: [
+      {
+        label: 'Dashboard',
+        target: { kind: 'tab', screen: 'dashboard' },
+        icon: { ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' },
+      },
+      {
+        label: 'Open positions',
+        target: { kind: 'tab', screen: 'positions' },
+        icon: { ios: 'list.bullet.rectangle', android: 'format_list_bulleted', web: 'format_list_bulleted' },
+      },
+      {
+        label: 'Multi-account trade',
+        target: { kind: 'tab', screen: 'manual-trade' },
+        icon: { ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' },
+      },
+      {
+        label: 'Auto trade',
+        target: { kind: 'tab', screen: 'auto-trade' },
+        icon: { ios: 'bolt.fill', android: 'bolt', web: 'bolt' },
+      },
+      {
+        label: 'Strategy lab',
+        target: { kind: 'tab', screen: 'strategies' },
+        icon: { ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' },
+      },
+    ],
+  },
+  {
+    title: 'More',
+    links: [
+      {
+        label: 'Broker accounts',
+        target: { kind: 'menu', route: '/(menu)/accounts' },
+        icon: { ios: 'wallet.pass', android: 'account_balance_wallet', web: 'account_balance_wallet' },
+        subtitle: 'Connect · MT4/MT5',
+      },
+      {
+        label: 'Reports',
+        target: { kind: 'menu', route: '/(menu)/reports' },
+        icon: { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' },
+      },
+      {
+        label: 'Chart',
+        target: { kind: 'menu', route: '/(menu)/chart' },
+        icon: { ios: 'chart.xyaxis.line', android: 'show_chart', web: 'show_chart' },
+      },
+      {
+        label: 'Backtest',
+        target: { kind: 'menu', route: '/(menu)/backtest' },
+        icon: { ios: 'clock.arrow.circlepath', android: 'history', web: 'history' },
+      },
+      {
+        label: 'Upgrade plan',
+        target: { kind: 'menu', route: '/(menu)/plan' },
+        icon: { ios: 'crown', android: 'workspace_premium', web: 'workspace_premium' },
+      },
+      {
+        label: 'Profile & theme',
+        target: { kind: 'menu', route: '/(menu)/profile' },
+        icon: { ios: 'person.crop.circle', android: 'person', web: 'person' },
+      },
+    ],
+  },
+];
+
+function TabIcon({ name, color, focused }: { name: SymbolName; color: ColorValue; focused: boolean }) {
+  const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.06] });
+  const { colors } = useAppTheme();
+
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: focused ? 1 : 0,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 6,
+    }).start();
+  }, [focused, progress]);
 
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme].tint,
-        // Disable the static render of the header on web
-        // to prevent a hydration error in React Navigation v6.
-        headerShown: useClientOnlyValue(false, true),
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Tab One',
-          tabBarIcon: ({ color }) => (
-            <SymbolView
-              name={{
-                ios: 'chevron.left.forwardslash.chevron.right',
-                android: 'code',
-                web: 'code',
-              }}
-              tintColor={color}
-              size={28}
-            />
-          ),
-          headerRight: () => (
-            <Link href="/modal" asChild>
-              <Pressable style={{ marginRight: 15 }}>
-                {({ pressed }) => (
-                  <SymbolView
-                    name={{ ios: 'info.circle', android: 'info', web: 'info' }}
-                    size={25}
-                    tintColor={Colors[colorScheme].text}
-                    style={{ opacity: pressed ? 0.5 : 1 }}
-                  />
-                )}
-              </Pressable>
-            </Link>
-          ),
-        }}
+    <View style={styles.tabIconSlot}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.tabIndicator,
+          {
+            backgroundColor: colors.accentDim,
+            opacity: progress,
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) }],
+          },
+        ]}
       />
-      <Tabs.Screen
-        name="two"
-        options={{
-          title: 'Tab Two',
-          tabBarIcon: ({ color }) => (
-            <SymbolView
-              name={{
-                ios: 'chevron.left.forwardslash.chevron.right',
-                android: 'code',
-                web: 'code',
-              }}
-              tintColor={color}
-              size={28}
-            />
-          ),
-        }}
-      />
-    </Tabs>
+      <Animated.View style={[styles.tabIcon, { transform: [{ scale }] }]}>
+        <SymbolView name={name} tintColor={color} size={23} />
+      </Animated.View>
+    </View>
   );
 }
+
+export default function TabLayout() {
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const slide = useRef(new Animated.Value(-300)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+  const { user } = useAuth();
+  const { colors } = useAppTheme();
+
+  useEffect(() => {
+    if (drawerOpen) setVisible(true);
+    Animated.parallel([
+      Animated.timing(slide, { toValue: drawerOpen ? 0 : -300, duration: 230, useNativeDriver: true }),
+      Animated.timing(fade, { toValue: drawerOpen ? 1 : 0, duration: 180, useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished && !drawerOpen) setVisible(false);
+    });
+  }, [drawerOpen, fade, slide]);
+
+  const openDrawerLink = useCallback(
+    (link: DrawerLink) => {
+      setDrawerOpen(false);
+      setTimeout(() => {
+        if (link.target.kind === 'tab') {
+          navigation.navigate(link.target.screen);
+        } else {
+          router.push(link.target.route);
+        }
+      }, 240);
+    },
+    [navigation],
+  );
+
+  return (
+    <View style={styles.root}>
+      <Tabs
+        initialRouteName="dashboard"
+        screenOptions={{
+          tabBarActiveTintColor: colors.accent,
+          tabBarInactiveTintColor: colors.quiet,
+          tabBarStyle: [styles.tabBar, { backgroundColor: colors.panel, borderTopColor: colors.line }],
+          tabBarLabelStyle: styles.tabLabel,
+          tabBarItemStyle: styles.tabItem,
+          headerStyle: [styles.header, { backgroundColor: colors.bg }],
+          headerTintColor: colors.text,
+          headerTitleStyle: [styles.headerTitle, { color: colors.text }],
+          headerLeft: () => (
+            <Pressable accessibilityLabel="Open navigation menu" onPress={() => setDrawerOpen(true)} style={styles.menuButton}>
+              <SymbolView name={{ ios: 'line.3.horizontal', android: 'menu', web: 'menu' }} tintColor={colors.text} size={23} />
+            </Pressable>
+          ),
+        }}
+      >
+        <Tabs.Screen
+          name="dashboard"
+          options={{
+            title: 'Home',
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={{ ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' }} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="positions"
+          options={{
+            title: 'Positions',
+            headerTitle: 'Open positions',
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon
+                name={{ ios: 'list.bullet.rectangle', android: 'format_list_bulleted', web: 'format_list_bulleted' }}
+                color={color}
+                focused={focused}
+              />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="auto-trade"
+          options={{
+            title: 'Auto',
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={{ ios: 'bolt.fill', android: 'bolt', web: 'bolt' }} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="manual-trade"
+          options={{
+            title: 'Multi',
+            headerTitle: 'Multi-account trade',
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon name={{ ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' }} color={color} focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="strategies"
+          options={{
+            title: 'Strategy',
+            tabBarIcon: ({ color, focused }) => (
+              <TabIcon
+                name={{ ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' }}
+                color={color}
+                focused={focused}
+              />
+            ),
+          }}
+        />
+      </Tabs>
+
+      <Modal visible={visible} transparent animationType="none" onRequestClose={() => setDrawerOpen(false)}>
+        <View style={styles.drawerLayer}>
+          <Animated.View style={[styles.scrim, { opacity: fade }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setDrawerOpen(false)} accessibilityLabel="Close navigation menu" />
+          </Animated.View>
+          <Animated.View style={[styles.drawer, { transform: [{ translateX: slide }], backgroundColor: colors.panel, borderRightColor: colors.line }]}>
+            <View style={[styles.drawerHead, { borderBottomColor: colors.line }]}>
+              <Text style={[styles.brand, { color: colors.accent }]}>TRADE NEXUS AI</Text>
+              <Text style={[styles.userEmail, { color: colors.text }]} numberOfLines={1}>
+                {user?.email ?? 'Signed in user'}
+              </Text>
+              <Text style={[styles.userRole, { color: colors.muted }]}>{user?.role?.replace('_', ' ') ?? ''}</Text>
+            </View>
+            {drawerSections.map((section) => (
+              <View key={section.title} style={styles.drawerSection}>
+                <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
+                {section.links.map((item) => (
+                  <Pressable
+                    key={item.label}
+                    style={({ pressed }) => [styles.drawerItem, pressed && { backgroundColor: colors.accentDim }]}
+                    onPress={() => openDrawerLink(item)}
+                  >
+                    <SymbolView name={item.icon} tintColor={colors.muted} size={20} />
+                    <View style={styles.drawerItemText}>
+                      <Text style={[styles.drawerLabel, { color: colors.text }]}>{item.label}</Text>
+                      {item.subtitle ? <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.subtitle}</Text> : null}
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            ))}
+          </Animated.View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  tabBar: { height: 72, paddingTop: 8, paddingBottom: 10 },
+  tabItem: { paddingVertical: 2 },
+  tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+  tabIconSlot: { width: 58, height: 34, alignItems: 'center', justifyContent: 'center' },
+  tabIndicator: { position: 'absolute', width: 52, height: 32, borderRadius: 16 },
+  tabIcon: { width: 32, height: 30, alignItems: 'center', justifyContent: 'center' },
+  header: {},
+  headerTitle: { fontSize: 16, fontWeight: '700' },
+  menuButton: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
+  drawerLayer: { flex: 1, flexDirection: 'row' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.62)' },
+  drawer: { width: 292, maxWidth: '84%', paddingTop: 58, paddingHorizontal: 15, borderRightWidth: 1 },
+  drawerHead: { borderBottomWidth: 1, paddingBottom: 18, marginBottom: 10, gap: 7 },
+  brand: { fontSize: 13, fontWeight: '800' },
+  userEmail: { fontSize: 13, fontWeight: '600' },
+  userRole: { fontSize: 11, textTransform: 'capitalize' },
+  drawerSection: { marginBottom: 8 },
+  drawerSectionTitle: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginLeft: 10, marginBottom: 4 },
+  drawerItem: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 10, borderRadius: 8 },
+  drawerItemText: { flex: 1, gap: 1 },
+  drawerLabel: { fontSize: 14, fontWeight: '600' },
+  drawerSub: { fontSize: 10 },
+});

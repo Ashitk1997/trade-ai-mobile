@@ -1,0 +1,79 @@
+import { useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { authErrorMessage, useAuth } from '@/context/AuthContext';
+import { theme } from '@/constants/theme';
+import { getApiBaseUrl } from '@/lib/config';
+
+export default function LoginScreen() {
+  const { signIn } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function onSubmit() {
+    setBusy(true);
+    setError('');
+    try {
+      await signIn(email, password);
+    } catch (e) {
+      setError(authErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen scroll safeAreaTop>
+      <Eyebrow>TRADE NEXUS AI</Eyebrow>
+      <Title>Sign in</Title>
+      {/* <Hint>{`Same account as the web app. API: ${getApiBaseUrl()}`}</Hint> */}
+
+      <Card>
+        <View style={styles.field}>
+          <Text style={styles.label}>Email</Text>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            placeholder="you@example.com"
+            placeholderTextColor={theme.quiet}
+            style={styles.input}
+          />
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.label}>Password</Text>
+          <TextInput
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            placeholder="••••••••"
+            placeholderTextColor={theme.quiet}
+            style={styles.input}
+          />
+        </View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <PrimaryButton label="Continue" onPress={() => void onSubmit()} loading={busy} disabled={!email || !password} />
+      </Card>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  field: { gap: 6 },
+  label: { color: theme.muted, fontSize: 12 },
+  input: {
+    borderWidth: 1,
+    borderColor: theme.line,
+    backgroundColor: '#111614',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: theme.text,
+    fontSize: 15,
+  },
+  error: { color: theme.red, fontSize: 12 },
+});

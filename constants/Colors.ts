@@ -1,19 +1,20 @@
-const tintColorLight = '#2f95dc';
-const tintColorDark = '#fff';
+import { theme } from './theme';
+
+const tintColorDark = theme.mint;
 
 export default {
   light: {
-    text: '#000',
-    background: '#fff',
-    tint: tintColorLight,
-    tabIconDefault: '#ccc',
-    tabIconSelected: tintColorLight,
+    text: theme.text,
+    background: theme.bg,
+    tint: tintColorDark,
+    tabIconDefault: theme.quiet,
+    tabIconSelected: tintColorDark,
   },
   dark: {
-    text: '#fff',
-    background: '#000',
+    text: theme.text,
+    background: theme.bg,
     tint: tintColorDark,
-    tabIconDefault: '#ccc',
+    tabIconDefault: theme.quiet,
     tabIconSelected: tintColorDark,
   },
 };

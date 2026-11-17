@@ -1,0 +1,16 @@
+// Windows: ninja mkdir fails when CMake object dirs embed the full project path (> MAX_PATH).
+def applyShortCmakeObjectPaths(String moduleName) {
+  def p = rootProject.findProject(moduleName)
+  if (p == null) return
+  def androidExt = p.extensions.findByName("android")
+  if (androidExt == null) return
+  androidExt.defaultConfig.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=128")
+  androidExt.buildTypes.configureEach { bt ->
+    bt.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=128")
+  }
+}
+
+gradle.projectsEvaluated {
+  applyShortCmakeObjectPaths(":react-native-worklets")
+  applyShortCmakeObjectPaths(":react-native-reanimated")
+}
