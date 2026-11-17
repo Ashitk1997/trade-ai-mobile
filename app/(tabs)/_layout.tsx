@@ -2,7 +2,7 @@ import { router, Tabs, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 
@@ -25,13 +25,9 @@ type DrawerLink =
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'menu'; route: MenuRoute } };
 
-const TAB_BAR_HEIGHT = 72;
+const TAB_BAR_CONTENT_HEIGHT = 62;
+const TAB_BAR_PADDING_TOP = 8;
 const TAB_BAR_PADDING_BOTTOM = 10;
-
-function tabBarBottomInset(insetBottom: number) {
-  if (Platform.OS !== 'android') return insetBottom;
-  return insetBottom > 0 ? insetBottom : 48;
-}
 
 const drawerSections: { title: string; links: DrawerLink[] }[] = [
   {
@@ -139,7 +135,6 @@ function TabIcon({ name, color, focused }: { name: SymbolName; color: ColorValue
 export default function TabLayout() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { bottom: safeBottom } = useSafeAreaInsets();
-  const bottomInset = tabBarBottomInset(safeBottom);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [visible, setVisible] = useState(false);
   const slide = useRef(new Animated.Value(-300)).current;
@@ -175,6 +170,7 @@ export default function TabLayout() {
     <View style={styles.root}>
       <Tabs
         initialRouteName="dashboard"
+        safeAreaInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
         screenOptions={{
           tabBarActiveTintColor: colors.accent,
           tabBarInactiveTintColor: colors.quiet,
@@ -183,8 +179,9 @@ export default function TabLayout() {
             {
               backgroundColor: colors.panel,
               borderTopColor: colors.line,
-              height: TAB_BAR_HEIGHT + bottomInset,
-              paddingBottom: TAB_BAR_PADDING_BOTTOM + bottomInset,
+              height: TAB_BAR_CONTENT_HEIGHT + TAB_BAR_PADDING_TOP + TAB_BAR_PADDING_BOTTOM + safeBottom,
+              paddingTop: TAB_BAR_PADDING_TOP,
+              paddingBottom: TAB_BAR_PADDING_BOTTOM + safeBottom,
             },
           ],
           tabBarLabelStyle: styles.tabLabel,
@@ -296,7 +293,7 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  tabBar: { paddingTop: 8 },
+  tabBar: {},
   tabItem: { paddingVertical: 2 },
   tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
   tabIconSlot: { width: 58, height: 34, alignItems: 'center', justifyContent: 'center' },

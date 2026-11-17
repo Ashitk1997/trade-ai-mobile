@@ -2,7 +2,7 @@
   "expo": {
     "name": "TradeAI Pro",
     "slug": "trade-ai-pro-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "tradeaimobile",
@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "versionCode": 2,
       "package": "com.tradeai.pro",
       "adaptiveIcon": {
         "backgroundColor": "#101413",

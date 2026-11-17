@@ -2,7 +2,7 @@
  * Unlimited local APK builds (no Expo EAS quota).
  * Requires: JDK 17+, Android SDK (Android Studio), ANDROID_HOME set.
  */
-import { copyFileSync, mkdirSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -21,6 +21,13 @@ if (!ensureAndroidEnv({ quiet: true })) {
   process.exit(1);
 }
 
+function readAppVersion() {
+  const appJson = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'));
+  const version = appJson.expo?.version ?? '0.0.0';
+  const versionCode = appJson.expo?.android?.versionCode ?? 1;
+  return { version, versionCode };
+}
+
 const variant = (process.argv[2] ?? 'debug').toLowerCase();
 if (variant !== 'debug' && variant !== 'release') {
   console.error('Usage: node scripts/build-apk.mjs [debug|release]');
@@ -37,7 +44,11 @@ function run(cmd, args, cwd = root) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-console.log(`\n[trade-ai-mobile] API URL for this APK: ${process.env.EXPO_PUBLIC_API_URL ?? '(default localhost:4000)'}\n`);
+const { version, versionCode } = readAppVersion();
+console.log(
+  `\n[trade-ai-mobile] v${version} (build ${versionCode}) · ${variant} APK\n` +
+    `API URL: ${process.env.EXPO_PUBLIC_API_URL ?? '(default localhost:4000)'}\n`,
+);
 warnIfProjectPathTooLongForCodegen();
 
 console.log('[0/4] Trade Nexus icon & splash assets…');
@@ -94,9 +105,19 @@ if (!existsSync(apkSrc)) {
 
 const outDir = path.join(root, 'dist');
 mkdirSync(outDir, { recursive: true });
-const stamp = new Date().toISOString().slice(0, 10);
-const apkName = `TradeAI-Pro-${variant}-${stamp}.apk`;
+const apkName = `TradeAI-Pro-v${version}-b${versionCode}-${variant}.apk`;
 const apkDest = path.join(outDir, apkName);
 copyFileSync(apkSrc, apkDest);
 
-console.log(`[3/3] Done:\n  ${apkDest}\n`);
+const manifest = {
+  version,
+  versionCode,
+  variant,
+  apiUrl: process.env.EXPO_PUBLIC_API_URL ?? null,
+  builtAt: new Date().toISOString(),
+  fileName: apkName,
+  relativePath: `dist/${apkName}`,
+};
+writeFileSync(path.join(outDir, 'latest-build.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
+console.log(`[3/3] Done:\n  ${apkDest}\n  dist/latest-build.json\n`);
