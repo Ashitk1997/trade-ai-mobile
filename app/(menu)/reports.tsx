@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BrokerTradeHistory } from '@/components/BrokerTradeHistory';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -56,7 +57,7 @@ export default function ReportsScreen() {
     <Screen scroll>
       <Eyebrow>TRADE NEXUS AI</Eyebrow>
       <Title>Trade reports</Title>
-      <Hint>Same journal as web Reports — auto-trade closed trades.</Hint>
+      <Hint>Auto-trade journal + broker MT5 closes (same as web Reports).</Hint>
 
       <View style={styles.toggleRow}>
         {(['day', 'week'] as const).map((p) => (
@@ -126,6 +127,8 @@ export default function ReportsScreen() {
               ))
             )}
           </Card>
+
+          <BrokerTradeHistory limit={60} />
         </>
       )}
     </Screen>

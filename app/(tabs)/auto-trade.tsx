@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 
+import { BrokerTradeHistory } from '@/components/BrokerTradeHistory';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -31,6 +32,12 @@ type AutoTradeSession = {
   strategyId: StrategyId;
   timeframe?: number;
   telegramAlertsEnabled?: boolean;
+  enableTargetTrailing?: boolean;
+  trailPeakLockPct?: number;
+  enableProfitProtect?: boolean;
+  profitProtectMinPoints?: number;
+  profitProtectRetracePct?: number;
+  profitProtectBookPct?: number;
   lastError?: string;
   lastSignal?: string;
 };
@@ -79,6 +86,12 @@ export default function AutoTradeScreen() {
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [runMode, setRunMode] = useState<EngineRunMode>('both');
+  const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
+  const [trailPeakLockPct, setTrailPeakLockPct] = useState('50');
+  const [enableProfitProtect, setEnableProfitProtect] = useState(false);
+  const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
+  const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
+  const [profitProtectBookPct, setProfitProtectBookPct] = useState('50');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -106,15 +119,46 @@ export default function AutoTradeScreen() {
         setSymbol(row.symbol);
         setVolume(row.volume);
         setRunMode(runModeFromSession(row));
+        setEnableTargetTrailing(row.enableTargetTrailing ?? true);
+        setTrailPeakLockPct(String(row.trailPeakLockPct ?? 50));
+        setEnableProfitProtect(Boolean(row.enableProfitProtect));
+        setProfitProtectMinPoints(String(row.profitProtectMinPoints ?? 10));
+        setProfitProtectRetracePct(String(row.profitProtectRetracePct ?? 50));
+        setProfitProtectBookPct(String(row.profitProtectBookPct ?? 50));
       } else {
         setStrategyId(DEFAULT_STRATEGY);
         setTimeframe(DEFAULT_TF);
         setSymbol(DEFAULT_SYMBOL);
         setVolume(DEFAULT_VOLUME);
         setRunMode('both');
+        setEnableTargetTrailing(true);
+        setTrailPeakLockPct('50');
+        setEnableProfitProtect(false);
+        setProfitProtectMinPoints('10');
+        setProfitProtectRetracePct('50');
+        setProfitProtectBookPct('50');
       }
     },
     [],
+  );
+
+  const exitSettingsBody = useMemo(
+    () => ({
+      enableTargetTrailing,
+      trailPeakLockPct: Number(trailPeakLockPct) || 50,
+      enableProfitProtect: enableTargetTrailing ? false : enableProfitProtect,
+      profitProtectMinPoints: Number(profitProtectMinPoints) || 10,
+      profitProtectRetracePct: Number(profitProtectRetracePct) || 50,
+      profitProtectBookPct: Number(profitProtectBookPct) || 50,
+    }),
+    [
+      enableProfitProtect,
+      enableTargetTrailing,
+      profitProtectBookPct,
+      profitProtectMinPoints,
+      profitProtectRetracePct,
+      trailPeakLockPct,
+    ],
   );
 
   const loadAll = useCallback(async () => {
@@ -162,6 +206,12 @@ export default function AutoTradeScreen() {
       volume: number;
       timeframe: number;
       preserveRuntime?: boolean;
+      enableTargetTrailing?: boolean;
+      trailPeakLockPct?: number;
+      enableProfitProtect?: boolean;
+      profitProtectMinPoints?: number;
+      profitProtectRetracePct?: number;
+      profitProtectBookPct?: number;
     },
   ) {
     return apiFetch<AutoTradeSession>('/auto-trade', {
@@ -190,6 +240,7 @@ export default function AutoTradeScreen() {
         symbol: sym,
         volume: vol,
         timeframe: tf,
+        ...(isEditing ? exitSettingsBody : {}),
       });
       setSessions((prev) => {
         const next = prev.filter((s) => s.accountId !== accountId);
@@ -243,6 +294,7 @@ export default function AutoTradeScreen() {
         volume,
         timeframe,
         preserveRuntime: running,
+        ...exitSettingsBody,
       });
       setSessions((prev) => {
         const next = prev.filter((s) => s.accountId !== editAccountId);
@@ -402,6 +454,69 @@ export default function AutoTradeScreen() {
             ) : null}
           </Card>
 
+          <Text style={styles.sectionTitle}>Exits & profit protect</Text>
+          <Card>
+            <View style={styles.switchRow}>
+              <Text style={styles.label}>Backtest exits (peak trail SL)</Text>
+              <Switch
+                value={enableTargetTrailing}
+                onValueChange={(v) => {
+                  setEnableTargetTrailing(v);
+                  if (v) setEnableProfitProtect(false);
+                }}
+                trackColor={{ false: theme.line, true: theme.mintDim }}
+                thumbColor={enableTargetTrailing ? theme.mint : theme.quiet}
+              />
+            </View>
+            <Text style={styles.fieldLabel}>Peak lock % (trail SL)</Text>
+            <TextInput
+              style={styles.input}
+              value={trailPeakLockPct}
+              onChangeText={setTrailPeakLockPct}
+              keyboardType="number-pad"
+              editable={enableTargetTrailing}
+              placeholder="50"
+              placeholderTextColor={theme.quiet}
+            />
+            <View style={styles.switchRow}>
+              <Text style={styles.label}>Retrace partial close</Text>
+              <Switch
+                value={enableProfitProtect}
+                onValueChange={setEnableProfitProtect}
+                disabled={enableTargetTrailing}
+                trackColor={{ false: theme.line, true: theme.mintDim }}
+                thumbColor={enableProfitProtect ? theme.mint : theme.quiet}
+              />
+            </View>
+            <Text style={styles.fieldLabel}>Profit protect min (pts)</Text>
+            <TextInput
+              style={styles.input}
+              value={profitProtectMinPoints}
+              onChangeText={setProfitProtectMinPoints}
+              keyboardType="decimal-pad"
+              editable={enableProfitProtect && !enableTargetTrailing}
+              placeholderTextColor={theme.quiet}
+            />
+            <Text style={styles.fieldLabel}>Retrace % (trigger)</Text>
+            <TextInput
+              style={styles.input}
+              value={profitProtectRetracePct}
+              onChangeText={setProfitProtectRetracePct}
+              keyboardType="number-pad"
+              editable={enableProfitProtect && !enableTargetTrailing}
+              placeholderTextColor={theme.quiet}
+            />
+            <Text style={styles.fieldLabel}>Book % (lots)</Text>
+            <TextInput
+              style={styles.input}
+              value={profitProtectBookPct}
+              onChangeText={setProfitProtectBookPct}
+              keyboardType="number-pad"
+              editable={enableProfitProtect && !enableTargetTrailing}
+              placeholderTextColor={theme.quiet}
+            />
+          </Card>
+
           <PrimaryButton
             label="Save setup for this account"
             variant="ghost"
@@ -409,6 +524,9 @@ export default function AutoTradeScreen() {
             loading={busy === 'save'}
             disabled={!editAccountId || !!busy}
           />
+
+          <Text style={styles.sectionTitle}>Trade history</Text>
+          <BrokerTradeHistory limit={50} />
         </>
       )}
     </Screen>
@@ -447,4 +565,17 @@ const styles = StyleSheet.create({
   warn: { color: theme.red, fontSize: 13 },
   warnSmall: { color: theme.red, fontSize: 11, marginTop: 8 },
   error: { color: theme.red, fontSize: 12 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 4 },
+  fieldLabel: { color: theme.muted, fontSize: 11, marginTop: 8 },
+  input: {
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: theme.text,
+    fontSize: 14,
+    backgroundColor: '#111614',
+    marginTop: 4,
+  },
 });
