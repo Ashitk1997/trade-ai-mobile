@@ -19,7 +19,8 @@ type MenuRoute =
   | '/(menu)/chart'
   | '/(menu)/backtest'
   | '/(menu)/plan'
-  | '/(menu)/profile';
+  | '/(menu)/profile'
+  | '/(menu)/telegram-signals';
 
 type DrawerLink =
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
@@ -73,6 +74,12 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         label: 'Reports',
         target: { kind: 'menu', route: '/(menu)/reports' },
         icon: { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' },
+      },
+      {
+        label: 'TG group signals',
+        target: { kind: 'menu', route: '/(menu)/telegram-signals' },
+        icon: { ios: 'paperplane', android: 'send', web: 'send' },
+        subtitle: 'Telegram reader',
       },
       {
         label: 'Chart',
