@@ -420,7 +420,11 @@ export default function AutoTradeScreen() {
             <View style={styles.pickerWrap}>
               <Picker
                 selectedValue={strategyId}
-                onValueChange={(v) => setStrategyId(String(v))}
+                onValueChange={(v) => {
+                  const nextId = String(v);
+                  setStrategyId(nextId);
+                  if (nextId === 'GOLD_SCALP_M5') setTimeframe(5);
+                }}
                 dropdownIconColor={theme.mint}
                 style={styles.picker}
               >

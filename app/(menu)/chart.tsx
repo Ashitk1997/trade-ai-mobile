@@ -20,6 +20,9 @@ function isGoldScalpH4Strategy(id: string) {
 function isGoldScalpH1Strategy(id: string) {
   return id === 'GOLD_SCALP_H1';
 }
+function isGoldScalpM5Strategy(id: string) {
+  return id === 'GOLD_SCALP_M5';
+}
 const PUBLIC_ACCOUNT = '';
 
 type BrokerAccount = { id: string; platform?: string; brokerName: string; connectionStatus: string };
@@ -84,6 +87,8 @@ export default function ChartScreen() {
       ? 16388
       : isGoldScalpH1Strategy(strategyId)
         ? 16385
+        : isGoldScalpM5Strategy(strategyId)
+          ? 5
         : timeframe;
     return {
       ...(useAccount ? { accountId } : {}),
@@ -138,7 +143,7 @@ export default function ChartScreen() {
   const last = payload?.bars?.[payload.bars.length - 1];
   const tfShown =
     payload?.timeframe
-    ?? (isGoldScalpH4Strategy(strategyId) ? 16388 : isGoldScalpH1Strategy(strategyId) ? 16385 : timeframe);
+    ?? (isGoldScalpH4Strategy(strategyId) ? 16388 : isGoldScalpH1Strategy(strategyId) ? 16385 : isGoldScalpM5Strategy(strategyId) ? 5 : timeframe);
 
   return (
     <Screen scroll>
@@ -160,7 +165,14 @@ export default function ChartScreen() {
         </View>
         <Text style={styles.label}>Strategy</Text>
         <View style={styles.pickerWrap}>
-          <Picker selectedValue={strategyId} onValueChange={setStrategyId} enabled={catalog.length > 0}>
+          <Picker
+            selectedValue={strategyId}
+            onValueChange={(id) => {
+              setStrategyId(String(id));
+              if (isGoldScalpM5Strategy(String(id))) setTimeframe(5);
+            }}
+            enabled={catalog.length > 0}
+          >
             {(catalog.length ? catalog : [{ id: 'GOLD_SCALP', name: 'Gold Scalp' }]).map((s) => (
               <Picker.Item key={s.id} label={s.name} value={s.id} />
             ))}
@@ -171,7 +183,7 @@ export default function ChartScreen() {
           <Picker
             selectedValue={timeframe}
             onValueChange={(v) => setTimeframe(Number(v))}
-            enabled={!isGoldScalpH4Strategy(strategyId) && !isGoldScalpH1Strategy(strategyId)}
+            enabled={!isGoldScalpH4Strategy(strategyId) && !isGoldScalpH1Strategy(strategyId) && !isGoldScalpM5Strategy(strategyId)}
           >
             {TIMEFRAME_OPTIONS.map((t) => (
               <Picker.Item key={t.value} label={t.label} value={t.value} />
@@ -183,6 +195,9 @@ export default function ChartScreen() {
         ) : null}
         {isGoldScalpH1Strategy(strategyId) ? (
           <Text style={styles.hintSmall}>Gold Scalping (H1) uses fixed MT5 H1 (16385).</Text>
+        ) : null}
+        {isGoldScalpM5Strategy(strategyId) ? (
+          <Text style={styles.hintSmall}>Gold Scalping (M5) uses fixed MT5 M5 timeframe.</Text>
         ) : null}
         <PrimaryButton
           label={busy ? 'Loading…' : 'Refresh chart'}
