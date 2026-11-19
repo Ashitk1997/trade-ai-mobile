@@ -34,6 +34,10 @@ type AutoTradeSession = {
   telegramAlertsEnabled?: boolean;
   enableTargetTrailing?: boolean;
   trailPeakLockPct?: number;
+  trailStepTriggerPoints?: number;
+  trailStepSlPoints?: number;
+  trailMinProfitLockPoints?: number;
+  trailMinProfitLockPeakPoints?: number;
   enableProfitProtect?: boolean;
   profitProtectMinPoints?: number;
   profitProtectRetracePct?: number;
@@ -87,7 +91,8 @@ export default function AutoTradeScreen() {
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [runMode, setRunMode] = useState<EngineRunMode>('both');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
-  const [trailPeakLockPct, setTrailPeakLockPct] = useState('50');
+  const [trailPeakLockPct, setTrailPeakLockPct] = useState('70');
+  const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('1');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
   const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
@@ -120,7 +125,8 @@ export default function AutoTradeScreen() {
         setVolume(row.volume);
         setRunMode(runModeFromSession(row));
         setEnableTargetTrailing(row.enableTargetTrailing ?? true);
-        setTrailPeakLockPct(String(row.trailPeakLockPct ?? 50));
+        setTrailPeakLockPct(String(row.trailPeakLockPct ?? 70));
+        setTrailMinProfitLockPoints(String(row.trailMinProfitLockPoints ?? 1));
         setEnableProfitProtect(Boolean(row.enableProfitProtect));
         setProfitProtectMinPoints(String(row.profitProtectMinPoints ?? 10));
         setProfitProtectRetracePct(String(row.profitProtectRetracePct ?? 50));
@@ -132,7 +138,8 @@ export default function AutoTradeScreen() {
         setVolume(DEFAULT_VOLUME);
         setRunMode('both');
         setEnableTargetTrailing(true);
-        setTrailPeakLockPct('50');
+        setTrailPeakLockPct('70');
+        setTrailMinProfitLockPoints('1');
         setEnableProfitProtect(false);
         setProfitProtectMinPoints('10');
         setProfitProtectRetracePct('50');
@@ -145,7 +152,10 @@ export default function AutoTradeScreen() {
   const exitSettingsBody = useMemo(
     () => ({
       enableTargetTrailing,
-      trailPeakLockPct: Number(trailPeakLockPct) || 50,
+      trailPeakLockPct: Number(trailPeakLockPct) || 70,
+      trailStepTriggerPoints: 0,
+      trailStepSlPoints: 0,
+      trailMinProfitLockPoints: Number(trailMinProfitLockPoints) || 0,
       enableProfitProtect: enableTargetTrailing ? false : enableProfitProtect,
       profitProtectMinPoints: Number(profitProtectMinPoints) || 10,
       profitProtectRetracePct: Number(profitProtectRetracePct) || 50,
@@ -158,6 +168,7 @@ export default function AutoTradeScreen() {
       profitProtectMinPoints,
       profitProtectRetracePct,
       trailPeakLockPct,
+      trailMinProfitLockPoints,
     ],
   );
 
@@ -208,6 +219,8 @@ export default function AutoTradeScreen() {
       preserveRuntime?: boolean;
       enableTargetTrailing?: boolean;
       trailPeakLockPct?: number;
+      trailStepTriggerPoints?: number;
+      trailStepSlPoints?: number;
       enableProfitProtect?: boolean;
       profitProtectMinPoints?: number;
       profitProtectRetracePct?: number;
@@ -468,14 +481,24 @@ export default function AutoTradeScreen() {
                 thumbColor={enableTargetTrailing ? theme.mint : theme.quiet}
               />
             </View>
-            <Text style={styles.fieldLabel}>Peak lock % (trail SL)</Text>
+            <Text style={styles.fieldLabel}>Wick high — lock % (e.g. 70)</Text>
             <TextInput
               style={styles.input}
               value={trailPeakLockPct}
               onChangeText={setTrailPeakLockPct}
               keyboardType="number-pad"
               editable={enableTargetTrailing}
-              placeholder="50"
+              placeholder="70"
+              placeholderTextColor={theme.quiet}
+            />
+            <Text style={styles.fieldLabel}>Min profit lock (pts, e.g. 1)</Text>
+            <TextInput
+              style={styles.input}
+              value={trailMinProfitLockPoints}
+              onChangeText={setTrailMinProfitLockPoints}
+              keyboardType="decimal-pad"
+              editable={enableTargetTrailing}
+              placeholder="1"
               placeholderTextColor={theme.quiet}
             />
             <View style={styles.switchRow}>
