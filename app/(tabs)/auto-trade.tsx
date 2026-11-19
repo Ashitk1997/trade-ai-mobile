@@ -92,7 +92,7 @@ export default function AutoTradeScreen() {
   const [runMode, setRunMode] = useState<EngineRunMode>('both');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [trailPeakLockPct, setTrailPeakLockPct] = useState('70');
-  const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('1');
+  const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('0');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
   const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
@@ -126,7 +126,7 @@ export default function AutoTradeScreen() {
         setRunMode(runModeFromSession(row));
         setEnableTargetTrailing(row.enableTargetTrailing ?? true);
         setTrailPeakLockPct(String(row.trailPeakLockPct ?? 70));
-        setTrailMinProfitLockPoints(String(row.trailMinProfitLockPoints ?? 1));
+        setTrailMinProfitLockPoints(String(row.trailMinProfitLockPoints ?? 0));
         setEnableProfitProtect(Boolean(row.enableProfitProtect));
         setProfitProtectMinPoints(String(row.profitProtectMinPoints ?? 10));
         setProfitProtectRetracePct(String(row.profitProtectRetracePct ?? 50));
@@ -139,7 +139,7 @@ export default function AutoTradeScreen() {
         setRunMode('both');
         setEnableTargetTrailing(true);
         setTrailPeakLockPct('70');
-        setTrailMinProfitLockPoints('1');
+        setTrailMinProfitLockPoints('0');
         setEnableProfitProtect(false);
         setProfitProtectMinPoints('10');
         setProfitProtectRetracePct('50');
