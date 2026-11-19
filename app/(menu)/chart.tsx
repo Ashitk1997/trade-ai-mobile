@@ -16,6 +16,10 @@ const LIVE_REFRESH_MS = 30_000;
 function isGoldScalpH4Strategy(id: string) {
   return id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP';
 }
+
+function isGoldScalpH1Strategy(id: string) {
+  return id === 'GOLD_SCALP_H1';
+}
 const PUBLIC_ACCOUNT = '';
 
 type BrokerAccount = { id: string; platform?: string; brokerName: string; connectionStatus: string };
@@ -76,7 +80,11 @@ export default function ChartScreen() {
 
   const buildBody = useCallback(() => {
     const useAccount = accountId && connected.some((a) => a.id === accountId);
-    const payloadTf = isGoldScalpH4Strategy(strategyId) ? 16388 : timeframe;
+    const payloadTf = isGoldScalpH4Strategy(strategyId)
+      ? 16388
+      : isGoldScalpH1Strategy(strategyId)
+        ? 16385
+        : timeframe;
     return {
       ...(useAccount ? { accountId } : {}),
       strategyId,
@@ -128,7 +136,9 @@ export default function ChartScreen() {
   }, [token, load]);
 
   const last = payload?.bars?.[payload.bars.length - 1];
-  const tfShown = payload?.timeframe ?? (isGoldScalpH4Strategy(strategyId) ? 16388 : timeframe);
+  const tfShown =
+    payload?.timeframe
+    ?? (isGoldScalpH4Strategy(strategyId) ? 16388 : isGoldScalpH1Strategy(strategyId) ? 16385 : timeframe);
 
   return (
     <Screen scroll>
@@ -161,7 +171,7 @@ export default function ChartScreen() {
           <Picker
             selectedValue={timeframe}
             onValueChange={(v) => setTimeframe(Number(v))}
-            enabled={!isGoldScalpH4Strategy(strategyId)}
+            enabled={!isGoldScalpH4Strategy(strategyId) && !isGoldScalpH1Strategy(strategyId)}
           >
             {TIMEFRAME_OPTIONS.map((t) => (
               <Picker.Item key={t.value} label={t.label} value={t.value} />
@@ -169,7 +179,10 @@ export default function ChartScreen() {
           </Picker>
         </View>
         {isGoldScalpH4Strategy(strategyId) ? (
-          <Text style={styles.hintSmall}>Gold Scalp strategies use fixed MT5 H4 (16388), not M1–D1.</Text>
+          <Text style={styles.hintSmall}>Gold Scalp (H4) uses fixed MT5 H4 (16388), not M1–D1.</Text>
+        ) : null}
+        {isGoldScalpH1Strategy(strategyId) ? (
+          <Text style={styles.hintSmall}>Gold Scalping (H1) uses fixed MT5 H1 (16385).</Text>
         ) : null}
         <PrimaryButton
           label={busy ? 'Loading…' : 'Refresh chart'}
