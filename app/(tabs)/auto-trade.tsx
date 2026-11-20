@@ -38,6 +38,9 @@ type AutoTradeSession = {
   trailStepSlPoints?: number;
   trailMinProfitLockPoints?: number;
   trailMinProfitLockPeakPoints?: number;
+  enablePyramidLayers?: boolean;
+  pyramidMaxLayers?: number;
+  pyramidStepPoints?: number;
   enableProfitProtect?: boolean;
   profitProtectMinPoints?: number;
   profitProtectRetracePct?: number;
@@ -91,6 +94,9 @@ export default function AutoTradeScreen() {
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [runMode, setRunMode] = useState<EngineRunMode>('both');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
+  const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
+  const [pyramidMaxLayers, setPyramidMaxLayers] = useState('10');
+  const [pyramidStepPoints, setPyramidStepPoints] = useState('3');
   const [trailPeakLockPct, setTrailPeakLockPct] = useState('70');
   const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('0');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
@@ -125,6 +131,9 @@ export default function AutoTradeScreen() {
         setVolume(row.volume);
         setRunMode(runModeFromSession(row));
         setEnableTargetTrailing(row.enableTargetTrailing ?? true);
+        setEnablePyramidLayers(row.enablePyramidLayers ?? false);
+        setPyramidMaxLayers(String(row.pyramidMaxLayers ?? 10));
+        setPyramidStepPoints(String(row.pyramidStepPoints ?? 3));
         setTrailPeakLockPct(String(row.trailPeakLockPct ?? 70));
         setTrailMinProfitLockPoints(String(row.trailMinProfitLockPoints ?? 0));
         setEnableProfitProtect(Boolean(row.enableProfitProtect));
@@ -138,6 +147,9 @@ export default function AutoTradeScreen() {
         setVolume(DEFAULT_VOLUME);
         setRunMode('both');
         setEnableTargetTrailing(true);
+        setEnablePyramidLayers(false);
+        setPyramidMaxLayers('10');
+        setPyramidStepPoints('3');
         setTrailPeakLockPct('70');
         setTrailMinProfitLockPoints('0');
         setEnableProfitProtect(false);
@@ -156,6 +168,9 @@ export default function AutoTradeScreen() {
       trailStepTriggerPoints: 0,
       trailStepSlPoints: 0,
       trailMinProfitLockPoints: Number(trailMinProfitLockPoints) || 0,
+      enablePyramidLayers,
+      pyramidMaxLayers: Math.max(1, Math.min(10, Math.floor(Number(pyramidMaxLayers) || 10))),
+      pyramidStepPoints: Number(pyramidStepPoints) || 3,
       enableProfitProtect: enableTargetTrailing ? false : enableProfitProtect,
       profitProtectMinPoints: Number(profitProtectMinPoints) || 10,
       profitProtectRetracePct: Number(profitProtectRetracePct) || 50,
@@ -164,6 +179,9 @@ export default function AutoTradeScreen() {
     [
       enableProfitProtect,
       enableTargetTrailing,
+      enablePyramidLayers,
+      pyramidMaxLayers,
+      pyramidStepPoints,
       profitProtectBookPct,
       profitProtectMinPoints,
       profitProtectRetracePct,
@@ -222,6 +240,9 @@ export default function AutoTradeScreen() {
       trailStepTriggerPoints?: number;
       trailStepSlPoints?: number;
       enableProfitProtect?: boolean;
+      enablePyramidLayers?: boolean;
+      pyramidMaxLayers?: number;
+      pyramidStepPoints?: number;
       profitProtectMinPoints?: number;
       profitProtectRetracePct?: number;
       profitProtectBookPct?: number;
@@ -455,6 +476,36 @@ export default function AutoTradeScreen() {
               onChangeText={(value) => setVolume(value.trim() ? Number(value) : 0)}
               keyboardType="decimal-pad"
               placeholder="0.01"
+              placeholderTextColor={theme.quiet}
+            />
+
+            <View style={styles.switchRow}>
+              <Text style={styles.label}>Enable pyramid entries</Text>
+              <Switch
+                value={enablePyramidLayers}
+                onValueChange={setEnablePyramidLayers}
+                trackColor={{ false: theme.line, true: theme.mintDim }}
+                thumbColor={enablePyramidLayers ? theme.mint : theme.quiet}
+              />
+            </View>
+            <Text style={styles.fieldLabel}>Maximum layers including first entry (1–10)</Text>
+            <TextInput
+              style={styles.input}
+              value={pyramidMaxLayers}
+              onChangeText={setPyramidMaxLayers}
+              keyboardType="number-pad"
+              editable={enablePyramidLayers}
+              placeholder="10"
+              placeholderTextColor={theme.quiet}
+            />
+            <Text style={styles.fieldLabel}>Add next layer after (points)</Text>
+            <TextInput
+              style={styles.input}
+              value={pyramidStepPoints}
+              onChangeText={setPyramidStepPoints}
+              keyboardType="decimal-pad"
+              editable={enablePyramidLayers}
+              placeholder="3"
               placeholderTextColor={theme.quiet}
             />
 
