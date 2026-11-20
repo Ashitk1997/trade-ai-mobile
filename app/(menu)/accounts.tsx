@@ -24,6 +24,9 @@ type BrokerAccount = {
   lastConnectionError?: string;
 };
 
+type AccountPosition = { ticket: number; profit?: number };
+type AccountPendingOrder = { ticket: number; symbol: string };
+
 export default function AccountsScreen() {
   const { token, signOut } = useAuth();
   const [rows, setRows] = useState<BrokerAccount[]>([]);
@@ -91,6 +94,108 @@ export default function AccountsScreen() {
       const msg = e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Action failed';
       setError(msg);
     } finally {
+      setBusyId('');
+    }
+  }
+
+  async function prepareAccountTradeAction(
+    account: BrokerAccount,
+    action: 'close-all' | 'close-profitable' | 'close-losing' | 'delete-pending',
+  ) {
+    if (!token || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED') return;
+    setBusyId(account.id);
+    setError('');
+    setMessage('');
+    try {
+      if (action === 'delete-pending') {
+        const preview = await apiFetch<{ orders: AccountPendingOrder[] }>(
+          `/brokers/accounts/${account.id}/pending-orders`,
+          { token },
+        );
+        const orders = preview.orders ?? [];
+        if (orders.length === 0) {
+          setMessage(`${brokerAccountLabel(account)}: no pending orders.`);
+          setBusyId('');
+          return;
+        }
+        Alert.alert(
+          'Delete pending orders?',
+          `Delete ${orders.length} pending order(s) on ${brokerAccountLabel(account)}?`,
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => setBusyId('') },
+            {
+              text: 'Delete all',
+              style: 'destructive',
+              onPress: () => void (async () => {
+                try {
+                  const result = await apiFetch<{ requested: number; canceled: number }>(
+                    `/brokers/accounts/${account.id}/pending-orders`,
+                    { method: 'DELETE', token },
+                  );
+                  setMessage(`${brokerAccountLabel(account)}: deleted ${result.canceled}/${result.requested} pending order(s).`);
+                } catch (e) {
+                  setError(describePlanError(e, 'Could not delete pending orders.'));
+                } finally {
+                  setBusyId('');
+                }
+              })(),
+            },
+          ],
+        );
+        return;
+      }
+
+      const preview = await apiFetch<{ positions: AccountPosition[] }>(
+        `/brokers/accounts/${account.id}/positions`,
+        { token },
+      );
+      const allPositions = preview.positions ?? [];
+      const positions = action === 'close-profitable'
+        ? allPositions.filter((row) => (row.profit ?? 0) > 0)
+        : action === 'close-losing'
+          ? allPositions.filter((row) => (row.profit ?? 0) < 0)
+          : allPositions;
+      if (positions.length === 0) {
+        setMessage(`${brokerAccountLabel(account)}: no matching open positions.`);
+        setBusyId('');
+        return;
+      }
+      const label = action === 'close-profitable' ? 'profitable' : action === 'close-losing' ? 'losing' : 'open';
+      Alert.alert(
+        `Close ${label} positions?`,
+        `Close ${positions.length} ${label} position(s) on ${brokerAccountLabel(account)} at market?`,
+        [
+          { text: 'Cancel', style: 'cancel', onPress: () => setBusyId('') },
+          {
+            text: 'Close positions',
+            style: 'destructive',
+            onPress: () => void (async () => {
+              try {
+                const result = await apiFetch<{ outcomes?: Array<{ ok: boolean }> }>(
+                  '/brokers/accounts/close-positions/bulk',
+                  {
+                    method: 'POST',
+                    token,
+                    body: JSON.stringify({
+                      accountIds: [account.id],
+                      tickets: positions.map((row) => row.ticket),
+                      slippage: 30,
+                    }),
+                  },
+                );
+                const closed = result.outcomes?.filter((row) => row.ok).length ?? 0;
+                setMessage(`${brokerAccountLabel(account)}: closed ${closed}/${positions.length} ${label} position(s).`);
+              } catch (e) {
+                setError(describePlanError(e, 'Could not close the selected positions.'));
+              } finally {
+                setBusyId('');
+              }
+            })(),
+          },
+        ],
+      );
+    } catch (e) {
+      setError(describePlanError(e, 'Could not load this account’s trades.'));
       setBusyId('');
     }
   }
@@ -312,6 +417,35 @@ export default function AccountsScreen() {
                 onPress={() => confirmRemove(row)}
               />
             </View>
+            {row.platform === 'MT5' && row.connectionStatus === 'CONNECTED' ? (
+              <View style={styles.tradeActions}>
+                <PrimaryButton
+                  label="Close All Positions"
+                  variant="danger"
+                  disabled={!!busyId}
+                  loading={busyId === row.id}
+                  onPress={() => void prepareAccountTradeAction(row, 'close-all')}
+                />
+                <PrimaryButton
+                  label="Close Profitable Positions"
+                  variant="ghost"
+                  disabled={!!busyId}
+                  onPress={() => void prepareAccountTradeAction(row, 'close-profitable')}
+                />
+                <PrimaryButton
+                  label="Close Losing Positions"
+                  variant="ghost"
+                  disabled={!!busyId}
+                  onPress={() => void prepareAccountTradeAction(row, 'close-losing')}
+                />
+                <PrimaryButton
+                  label="Delete Pending Orders"
+                  variant="danger"
+                  disabled={!!busyId}
+                  onPress={() => void prepareAccountTradeAction(row, 'delete-pending')}
+                />
+              </View>
+            ) : null}
           </Card>
         ))
       )}
@@ -333,6 +467,7 @@ const styles = StyleSheet.create({
   statusIdle: { color: theme.quiet },
   errLine: { color: theme.red, fontSize: 11, marginTop: 6, lineHeight: 16 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  tradeActions: { gap: 8, marginTop: 10 },
   emptyTitle: { color: theme.text, fontSize: 14, fontWeight: '600' },
   error: { color: theme.red, fontSize: 12 },
   ok: { color: theme.mint, fontSize: 12 },
