@@ -448,6 +448,16 @@ export default function AutoTradeScreen() {
               </Picker>
             </View>
 
+            <Text style={styles.fieldLabel}>Volume (lots; pyramid base, add-ons decrease by broker step)</Text>
+            <TextInput
+              style={styles.input}
+              value={String(volume)}
+              onChangeText={(value) => setVolume(value.trim() ? Number(value) : 0)}
+              keyboardType="decimal-pad"
+              placeholder="0.01"
+              placeholderTextColor={theme.quiet}
+            />
+
             <Text style={styles.label}>Run mode (when you Start this account)</Text>
             <View style={styles.modeRow}>
               {(['trade', 'telegram', 'both'] as const).map((mode) => (
