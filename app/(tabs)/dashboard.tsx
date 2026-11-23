@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { apiFetch } from '@/lib/api';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 
 type BrokerAccount = {
   id: string;
@@ -26,7 +27,11 @@ export default function DashboardScreen() {
   const [accountError, setAccountError] = useState('');
   const [selectedSummary, setSelectedSummary] = useState<{ totalBalance?: number; totalEquity?: number; currency?: string } | null>(null);
   const connectedAccounts = useMemo(() => accounts.filter((account) => account.connectionStatus === 'CONNECTED'), [accounts]);
-  const { positions, summary, loading, refreshing, error, reload } = useOpenPositions(token, connectedAccounts.length > 0, 10_000);
+  const { positions, summary, loading, refreshing, error, reload } = useOpenPositions(
+    token,
+    connectedAccounts.length > 0,
+    POSITIONS_POLL_MS,
+  );
 
   const loadAccounts = useCallback(async () => {
     if (!token) return;

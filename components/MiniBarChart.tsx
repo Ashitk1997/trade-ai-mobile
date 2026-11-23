@@ -1,10 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 type Bar = { close?: number; open?: number };
 
 export function MiniBarChart({ bars, height = 96 }: { bars: Bar[]; height?: number }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+
   const slice = bars.slice(-24);
   if (slice.length === 0) return null;
 
@@ -25,7 +31,7 @@ export function MiniBarChart({ bars, height = 96 }: { bars: Bar[]; height?: numb
           return (
             <View key={`${bar.close}-${i}`} style={styles.col}>
               <View style={{ flex: 1 }} />
-              <View style={[styles.bar, { height: h, backgroundColor: up ? theme.mint : theme.red }]} />
+              <View style={[styles.bar, { height: h, backgroundColor: up ? colors.mint : colors.red }]} />
             </View>
           );
         })}
@@ -34,10 +40,12 @@ export function MiniBarChart({ bars, height = 96 }: { bars: Bar[]; height?: numb
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   wrap: { gap: 6 },
   label: { color: theme.muted, fontSize: 11 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   col: { flex: 1, height: '100%', justifyContent: 'flex-end' },
   bar: { borderRadius: 2, minWidth: 4 },
-});
+  });
+}

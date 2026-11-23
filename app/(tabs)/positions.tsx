@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BulkModifySlModal } from '@/components/BulkModifySlModal';
 import { ClosePositionModal } from '@/components/ClosePositionModal';
+import { ModifyOrderModal } from '@/components/ModifyOrderModal';
 import { OpenPositionRow, PositionsList, useOpenPositions } from '@/components/open-positions';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -9,7 +11,10 @@ import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
+import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 
 type BrokerAccount = {
   id: string;
@@ -20,6 +25,8 @@ type BrokerAccount = {
 };
 
 export default function PositionsScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { token } = useAuth();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [listError, setListError] = useState('');
@@ -27,6 +34,10 @@ export default function PositionsScreen() {
   const [closingTicket, setClosingTicket] = useState<number | null>(null);
   const [closeDraft, setCloseDraft] = useState<OpenPositionRow | null>(null);
   const [closeLots, setCloseLots] = useState('');
+  const [modifyDraft, setModifyDraft] = useState<OpenPositionRow | null>(null);
+  const [modifyBusy, setModifyBusy] = useState(false);
+  const [bulkModifyOpen, setBulkModifyOpen] = useState(false);
+  const [bulkModifyBusy, setBulkModifyBusy] = useState(false);
 
   const connected = useMemo(
     () => accounts.filter((a) => a.connectionStatus === 'CONNECTED'),
@@ -36,7 +47,7 @@ export default function PositionsScreen() {
   const { positions, summary, loading, refreshing, error, movedKeys, reload } = useOpenPositions(
     token,
     connected.length > 0,
-    10_000,
+    POSITIONS_POLL_MS,
   );
 
   const loadAccounts = useCallback(async () => {
@@ -121,6 +132,54 @@ export default function PositionsScreen() {
     setCloseLots(String(row.volume));
   }
 
+  async function runModify(body: { ticket: number; price?: number; stopLoss?: number; takeProfit?: number }) {
+    if (!token || !modifyDraft) return;
+    setModifyBusy(true);
+    setActionMsg('');
+    try {
+      await apiFetch(`/brokers/accounts/${modifyDraft.accountId}/modify-order`, {
+        method: 'POST',
+        token,
+        skipLoader: true,
+        body: JSON.stringify(body),
+      });
+      setActionMsg(`Modified #${modifyDraft.ticket}.`);
+      setModifyDraft(null);
+      await reload(true);
+    } catch (e) {
+      setActionMsg(e instanceof ApiError ? e.message : 'Modify failed');
+    } finally {
+      setModifyBusy(false);
+    }
+  }
+
+  async function runBulkModify(stopLoss?: number, takeProfit?: number) {
+    if (!token) return;
+    setBulkModifyBusy(true);
+    setActionMsg('');
+    try {
+      const payload = await apiFetch<{ outcomes: { ok: boolean }[]; requested: number; elapsedMs: number }>(
+        '/brokers/accounts/modify-positions/bulk',
+        {
+          method: 'POST',
+          token,
+          body: JSON.stringify({
+            ...(stopLoss !== undefined ? { stopLoss } : {}),
+            ...(takeProfit !== undefined ? { takeProfit } : {}),
+          }),
+        },
+      );
+      const ok = payload.outcomes.filter((o) => o.ok).length;
+      setActionMsg(`Updated ${ok}/${payload.requested} positions in ${(payload.elapsedMs / 1000).toFixed(2)}s`);
+      setBulkModifyOpen(false);
+      await reload(true);
+    } catch (e) {
+      setActionMsg(e instanceof ApiError ? e.message : 'Bulk modify failed');
+    } finally {
+      setBulkModifyBusy(false);
+    }
+  }
+
   async function runClose(volume: number) {
     if (!token || !closeDraft) return;
     const row = closeDraft;
@@ -195,13 +254,22 @@ export default function PositionsScreen() {
               onPress={() => void reload(false)}
             />
             {positions.length > 0 ? (
-              <PrimaryButton
-                label={closingTicket === -1 ? 'Closing all…' : `Close all (${positions.length})`}
-                variant="danger"
-                loading={closingTicket === -1}
-                disabled={closingTicket !== null || refreshing}
-                onPress={confirmCloseAll}
-              />
+              <>
+                <PrimaryButton
+                  label={bulkModifyBusy ? 'Updating SL…' : `Set all SL (${positions.length})`}
+                  variant="mint"
+                  loading={bulkModifyBusy}
+                  disabled={bulkModifyBusy || closingTicket !== null || refreshing}
+                  onPress={() => setBulkModifyOpen(true)}
+                />
+                <PrimaryButton
+                  label={closingTicket === -1 ? 'Closing all…' : `Close all (${positions.length})`}
+                  variant="danger"
+                  loading={closingTicket === -1}
+                  disabled={closingTicket !== null || refreshing}
+                  onPress={confirmCloseAll}
+                />
+              </>
             ) : null}
           </Card>
 
@@ -236,6 +304,7 @@ export default function PositionsScreen() {
                 showAccount
                 emptyLabel="No open positions"
                 onManualClose={openClose}
+                onModify={(row) => setModifyDraft(row)}
                 closingTicket={closingTicket}
                 movedKeys={movedKeys}
               />
@@ -253,11 +322,29 @@ export default function PositionsScreen() {
         }}
         onConfirm={(volume) => void runClose(volume)}
       />
+      <ModifyOrderModal
+        row={modifyDraft}
+        busy={modifyBusy}
+        onClose={() => {
+          if (!modifyBusy) setModifyDraft(null);
+        }}
+        onConfirm={(body) => void runModify(body)}
+      />
+      <BulkModifySlModal
+        visible={bulkModifyOpen}
+        positionCount={positions.length}
+        busy={bulkModifyBusy}
+        onClose={() => {
+          if (!bulkModifyBusy) setBulkModifyOpen(false);
+        }}
+        onConfirm={(sl, tp) => void runBulkModify(sl, tp)}
+      />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   stats: { color: theme.text, fontSize: 14, fontWeight: '600', marginBottom: 4 },
   statsSub: { color: theme.muted, fontSize: 12, marginTop: 4, marginBottom: 4 },
   listTitle: { color: theme.muted, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', marginBottom: 4 },
@@ -270,7 +357,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: theme.line,
-    backgroundColor: '#141a17',
+    backgroundColor: theme.panel,
     maxWidth: 168,
     justifyContent: 'center',
   },
@@ -281,4 +368,5 @@ const styles = StyleSheet.create({
   empty: { color: theme.quiet, fontSize: 12 },
   error: { color: theme.red, fontSize: 12 },
   actionMsg: { color: theme.mint, fontSize: 12 },
-});
+  });
+}

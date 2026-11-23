@@ -9,7 +9,9 @@ import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describePlanError } from '@/lib/plan-errors';
 import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 const LIVE_REFRESH_MS = 30_000;
 
@@ -41,6 +43,8 @@ type ChartPayload = {
 };
 
 export default function ChartScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { token } = useAuth();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
@@ -240,7 +244,8 @@ export default function ChartScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   label: { color: theme.muted, fontSize: 12, marginBottom: 4 },
   hintSmall: { color: theme.quiet, fontSize: 11, marginBottom: 8 },
   pickerWrap: {
@@ -255,4 +260,5 @@ const styles = StyleSheet.create({
   kpiValue: { color: theme.text, fontSize: 28, fontWeight: '700', marginVertical: 4 },
   meta: { color: theme.muted, fontSize: 12 },
   signal: { color: theme.mint, fontSize: 13, marginTop: 8 },
-});
+  });
+}

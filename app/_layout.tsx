@@ -11,7 +11,7 @@ import { AuthGate } from '@/components/AuthGate';
 import { BrandedBootScreen } from '@/components/BrandedBootScreen';
 import { AuthProvider } from '@/context/AuthContext';
 import { AppThemeProvider, useAppTheme } from '@/context/AppThemeContext';
-import { theme } from '@/constants/theme';
+import { withLegacyThemeKeys } from '@/constants/theme';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -21,20 +21,32 @@ export const unstable_settings = {
 
 SplashScreen.preventAutoHideAsync();
 
+const bootColors = withLegacyThemeKeys({
+  bg: '#101413',
+  panel: '#141a17',
+  line: '#2a342e',
+  text: '#e8efea',
+  muted: '#8a968f',
+  quiet: '#6a756f',
+  accent: '#78d7ae',
+  accentDim: '#1c2921',
+  danger: '#e2a295',
+});
+
 const tradeTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: theme.bg,
-    card: theme.panel,
-    text: theme.text,
-    border: theme.line,
-    primary: theme.mint,
+    background: bootColors.bg,
+    card: bootColors.panel,
+    text: bootColors.text,
+    border: bootColors.line,
+    primary: bootColors.accent,
   },
 };
 
 function ThemedNavigator() {
-  const { colors } = useAppTheme();
+  const { colors, appearance } = useAppTheme();
   const navigationTheme = {
     ...tradeTheme,
     colors: {
@@ -51,7 +63,7 @@ function ThemedNavigator() {
     <ThemeProvider value={navigationTheme}>
       <View style={[styles.root, { backgroundColor: colors.bg }]}>
         <AuthGate />
-        <StatusBar style="light" />
+        <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
         <Stack>
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

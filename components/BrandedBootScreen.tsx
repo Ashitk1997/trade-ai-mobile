@@ -1,11 +1,15 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { NexusAnimatedLogo } from '@/components/NexusAnimatedLogo';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 import { useAppTheme } from '@/context/AppThemeContext';
 
 /** Shown while fonts load — matches native splash (evergreen theme). */
 export function BrandedBootScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { colors } = useAppTheme();
 
   return (
@@ -18,7 +22,8 @@ export function BrandedBootScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   root: {
     flex: 1,
     alignItems: 'center',
@@ -38,4 +43,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   spinner: { marginTop: 28 },
-});
+  });
+}

@@ -20,7 +20,8 @@ type MenuRoute =
   | '/(menu)/backtest'
   | '/(menu)/plan'
   | '/(menu)/profile'
-  | '/(menu)/telegram-signals';
+  | '/(menu)/telegram-signals'
+  | '/(menu)/economic-news';
 
 type DrawerLink =
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
@@ -80,6 +81,12 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         target: { kind: 'menu', route: '/(menu)/telegram-signals' },
         icon: { ios: 'paperplane', android: 'send', web: 'send' },
         subtitle: 'Telegram reader',
+      },
+      {
+        label: 'Economic news',
+        target: { kind: 'menu', route: '/(menu)/economic-news' },
+        icon: { ios: 'newspaper', android: 'newspaper', web: 'newspaper' },
+        subtitle: 'USD calendar · risk',
       },
       {
         label: 'Chart',

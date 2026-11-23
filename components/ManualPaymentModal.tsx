@@ -16,7 +16,10 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import type { ManualPaymentQuote, ManualPaymentRow, SubscriptionPlanId } from '@/lib/billing';
 import { PrimaryButton } from '@/components/ui';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 export function ManualPaymentModal({
   visible,
@@ -31,6 +34,8 @@ export function ManualPaymentModal({
   onClose: () => void;
   onSubmitted: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   const { token } = useAuth();
   const [quote, setQuote] = useState<ManualPaymentQuote | null>(null);
   const [pending, setPending] = useState<ManualPaymentRow[]>([]);
@@ -134,7 +139,7 @@ export function ManualPaymentModal({
             </Text>
           ) : null}
 
-          {!quote && !error ? <ActivityIndicator color={theme.mint} style={{ marginVertical: 24 }} /> : null}
+          {!quote && !error ? <ActivityIndicator color={colors.mint} style={{ marginVertical: 24 }} /> : null}
 
           {quote ? (
             <>
@@ -152,10 +157,10 @@ export function ManualPaymentModal({
               </Text>
 
               <Text style={styles.label}>Payer name</Text>
-              <TextInput style={styles.input} value={payerName} onChangeText={setPayerName} placeholder="Name in UPI app" placeholderTextColor={theme.quiet} />
+              <TextInput style={styles.input} value={payerName} onChangeText={setPayerName} placeholder="Name in UPI app" placeholderTextColor={colors.quiet} />
 
               <Text style={styles.label}>UTR / reference</Text>
-              <TextInput style={styles.input} value={utr} onChangeText={setUtr} placeholder="12-digit UTR" autoCapitalize="characters" placeholderTextColor={theme.quiet} />
+              <TextInput style={styles.input} value={utr} onChangeText={setUtr} placeholder="12-digit UTR" autoCapitalize="characters" placeholderTextColor={colors.quiet} />
 
               <PrimaryButton label={preview ? 'Change screenshot' : 'Attach payment screenshot'} onPress={() => void pickScreenshot()} variant="ghost" />
               {preview ? <Image source={{ uri: preview }} style={styles.preview} /> : null}
@@ -176,7 +181,8 @@ export function ManualPaymentModal({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   shell: { flex: 1, backgroundColor: theme.bg },
   head: {
     flexDirection: 'row',
@@ -208,4 +214,5 @@ const styles = StyleSheet.create({
   preview: { width: '100%', height: 160, borderRadius: 8, marginTop: 4 },
   note: { color: theme.mint, fontSize: 12 },
   error: { color: theme.red, fontSize: 13, marginTop: 8 },
-});
+  });
+}

@@ -2,9 +2,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { useBillingUsage } from '@/hooks/useBillingUsage';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 export function PlanUsageBanner() {
+  const styles = useThemedStyles(createStyles);
+
   const router = useRouter();
   const { data } = useBillingUsage();
 
@@ -50,7 +54,8 @@ export function PlanUsageBanner() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   wrap: {
     backgroundColor: theme.panel,
     borderWidth: 1,
@@ -68,4 +73,5 @@ const styles = StyleSheet.create({
   meters: { flexDirection: 'row', gap: 16 },
   meter: { color: theme.muted, fontSize: 11, fontFamily: 'monospace' },
   meterWarn: { color: theme.red, fontSize: 11, fontFamily: 'monospace', fontWeight: '600' },
-});
+  });
+}

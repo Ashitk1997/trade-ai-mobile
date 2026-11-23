@@ -3,10 +3,16 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { authErrorMessage, useAuth } from '@/context/AuthContext';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useAppTheme } from '@/context/AppThemeContext';
+
 import { getApiBaseUrl } from '@/lib/config';
 
 export default function LoginScreen() {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,7 +46,7 @@ export default function LoginScreen() {
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder="you@example.com"
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={colors.quiet}
             style={styles.input}
           />
         </View>
@@ -51,7 +57,7 @@ export default function LoginScreen() {
             onChangeText={setPassword}
             secureTextEntry
             placeholder="••••••••"
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={colors.quiet}
             style={styles.input}
           />
         </View>
@@ -62,7 +68,8 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   field: { gap: 6 },
   label: { color: theme.muted, fontSize: 12 },
   input: {
@@ -76,4 +83,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   error: { color: theme.red, fontSize: 12 },
-});
+  });
+}

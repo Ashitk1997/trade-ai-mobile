@@ -5,7 +5,11 @@ import { shortAccountId } from '@/lib/account-id';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
 import { apiFetch } from '@/lib/api';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
+import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 
 export type OpenPositionRow = {
   accountId: string;
@@ -45,7 +49,7 @@ function rowKey(row: OpenPositionRow) {
   return `${row.accountId}:${row.ticket}`;
 }
 
-export function useOpenPositions(token: string | null, poll: boolean, pollMs = 15_000) {
+export function useOpenPositions(token: string | null, poll: boolean, pollMs = POSITIONS_POLL_MS) {
   const [positions, setPositions] = useState<OpenPositionRow[]>([]);
   const [summary, setSummary] = useState<OpenPositionsResponse['summary'] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -145,6 +149,8 @@ export function PositionsList({
   closingTicket?: number | null;
   movedKeys?: Set<string>;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   if (rows.length === 0) {
     return <Text style={styles.empty}>{emptyLabel}</Text>;
   }
@@ -208,7 +214,7 @@ export function PositionsList({
                   accessibilityLabel={`Close position ${row.ticket}`}
                 >
                   {closingTicket === row.ticket ? (
-                    <ActivityIndicator color={theme.red} size="small" />
+                    <ActivityIndicator color={colors.red} size="small" />
                   ) : (
                     <Text style={styles.closeBtnText}>Exit</Text>
                   )}
@@ -231,11 +237,13 @@ export function AccountPositionsBlock({
   rows: OpenPositionRow[];
   loading?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   const mine = rows.filter((r) => r.accountId === accountId);
   if (loading && mine.length === 0) {
     return (
       <View style={styles.block}>
-        <ActivityIndicator color={theme.mint} size="small" />
+        <ActivityIndicator color={colors.mint} size="small" />
       </View>
     );
   }
@@ -252,7 +260,8 @@ export function AccountPositionsBlock({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   list: { gap: 6, marginTop: 4 },
   row: {
     flexDirection: 'row',
@@ -298,4 +307,5 @@ const styles = StyleSheet.create({
   empty: { color: theme.quiet, fontSize: 11, marginTop: 6 },
   block: { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: theme.line },
   blockTitle: { color: theme.muted, fontSize: 11, fontWeight: '600', marginBottom: 4 },
-});
+  });
+}

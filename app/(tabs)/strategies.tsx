@@ -6,7 +6,9 @@ import { useAuth } from '@/context/AuthContext';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { apiFetch } from '@/lib/api';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 type Tab = 'auto' | 'telegram';
 
@@ -28,6 +30,8 @@ type BrokerAccount = {
 };
 
 export default function StrategiesScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { token } = useAuth();
   const [tab, setTab] = useState<Tab>('auto');
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
@@ -197,7 +201,8 @@ export default function StrategiesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   tabs: { flexDirection: 'row', gap: 8 },
   tab: {
     flex: 1,
@@ -214,4 +219,5 @@ const styles = StyleSheet.create({
   badgeOff: { color: theme.quiet },
   actions: { gap: 8, marginTop: 8 },
   msg: { color: theme.mint, fontSize: 12 },
-});
+  });
+}

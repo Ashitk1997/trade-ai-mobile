@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { apiFetch } from '@/lib/api';
+import { brokerAccountLabel } from '@/lib/broker-account-label';
 
 function normalizeGroups(payload: unknown): GroupRow[] {
   if (!Array.isArray(payload)) return [];
@@ -42,12 +43,53 @@ function parseDiscoverPayload(payload: unknown): { discovered: number; groups: G
   return { discovered: 0, groups: [] };
 }
 
+type AutoTradeAccountRow = { accountId: string; volume: number };
+
 type ConnectionStatus = {
   status: string;
   phoneNumberMasked?: string;
   notifyLiveSignals?: boolean;
   enabledGroups?: number;
+  autoTradeEnabled?: boolean;
+  autoTradeAccounts?: AutoTradeAccountRow[];
+  autoTradeAccountId?: string;
+  autoTradeVolume?: number;
+  autoTradeEntryTolerancePoints?: number;
 };
+
+type BrokerAccount = {
+  id: string;
+  platform: 'MT4' | 'MT5';
+  displayName?: string;
+  brokerName: string;
+  accountLogin: string;
+  connectionStatus: string;
+};
+
+function mergeAutoTradeFromStatus(st: ConnectionStatus | null): {
+  picked: Record<string, boolean>;
+  volumes: Record<string, string>;
+  defaultVolume: string;
+  entryTol: string;
+} {
+  const configured = st?.autoTradeAccounts?.length
+    ? st.autoTradeAccounts
+    : st?.autoTradeAccountId
+      ? [{ accountId: st.autoTradeAccountId, volume: st.autoTradeVolume ?? 0.01 }]
+      : [];
+  const picked: Record<string, boolean> = {};
+  const volumes: Record<string, string> = {};
+  for (const row of configured) {
+    picked[row.accountId] = true;
+    volumes[row.accountId] = String(row.volume);
+  }
+  return {
+    picked,
+    volumes,
+    defaultVolume: String(configured[0]?.volume ?? 0.01),
+    entryTol: String(st?.autoTradeEntryTolerancePoints ?? 3),
+  };
+}
 
 type GroupRow = { chatId: string; title: string; enabled: boolean };
 type SignalRow = {
@@ -69,6 +111,24 @@ export default function TelegramSignalsScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [brokerAccounts, setBrokerAccounts] = useState<BrokerAccount[]>([]);
+  const [pickedAccounts, setPickedAccounts] = useState<Record<string, boolean>>({});
+  const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
+  const [defaultVolume, setDefaultVolume] = useState('0.01');
+  const [entryTol, setEntryTol] = useState('3');
+
+  const mt5Accounts = useMemo(
+    () => brokerAccounts.filter((row) => row.platform === 'MT5'),
+    [brokerAccounts],
+  );
+
+  const applyAutoTradeState = useCallback((st: ConnectionStatus | null) => {
+    const merged = mergeAutoTradeFromStatus(st);
+    setPickedAccounts(merged.picked);
+    setVolumesByAccount((prev) => ({ ...prev, ...merged.volumes }));
+    setDefaultVolume(merged.defaultVolume);
+    setEntryTol(merged.entryTol);
+  }, []);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -78,9 +138,72 @@ export default function TelegramSignalsScreen() {
       apiFetch<SignalRow[]>('/telegram-group-signals/signals?limit=25', { token }),
     ]);
     setStatus(st);
-      setGroups(normalizeGroups(gr));
+    applyAutoTradeState(st);
+    setGroups(normalizeGroups(gr));
     setSignals(sg);
+  }, [applyAutoTradeState, token]);
+
+  useEffect(() => {
+    if (!token) return;
+    void apiFetch<BrokerAccount[]>('/brokers/accounts', { token, skipLoader: true })
+      .then(setBrokerAccounts)
+      .catch(() => undefined);
   }, [token]);
+
+  useEffect(() => {
+    setVolumesByAccount((prev) => {
+      const next = { ...prev };
+      for (const account of mt5Accounts) {
+        if (next[account.id] === undefined) next[account.id] = defaultVolume;
+      }
+      return next;
+    });
+  }, [defaultVolume, mt5Accounts]);
+
+  function parseAccountVolume(accountId: string): number | undefined {
+    const raw = (volumesByAccount[accountId] ?? defaultVolume).trim();
+    const volume = Number.parseFloat(raw);
+    if (!Number.isFinite(volume) || volume < 0.01) return undefined;
+    return volume;
+  }
+
+  function buildAccountVolumes(): AutoTradeAccountRow[] | undefined {
+    const rows: AutoTradeAccountRow[] = [];
+    for (const account of mt5Accounts) {
+      if (!pickedAccounts[account.id]) continue;
+      const volume = parseAccountVolume(account.id);
+      if (volume === undefined) return undefined;
+      rows.push({ accountId: account.id, volume });
+    }
+    return rows;
+  }
+
+  async function saveAutoTrade(enabled: boolean) {
+    const accountVolumes = buildAccountVolumes();
+    if (enabled && (accountVolumes === undefined || accountVolumes.length === 0)) {
+      setError(
+        accountVolumes === undefined
+          ? 'Each selected account needs lots ≥ 0.01.'
+          : 'Select at least one MT5 account.',
+      );
+      return;
+    }
+    const tol = Number.parseFloat(entryTol);
+    await apiFetch('/telegram-group-signals/settings/auto-trade', {
+      token,
+      method: 'PATCH',
+      body: JSON.stringify({
+        enabled,
+        accountVolumes: accountVolumes ?? [],
+        entryTolerancePoints: Number.isFinite(tol) ? tol : 3,
+      }),
+    });
+    setMessage(
+      enabled
+        ? `Auto-trade on ${accountVolumes?.length ?? 0} account(s).`
+        : 'Auto-trade disabled.',
+    );
+  }
 
   useEffect(() => {
     void reload().catch((e) => setError(e instanceof Error ? e.message : 'Load failed'));
@@ -110,7 +233,7 @@ export default function TelegramSignalsScreen() {
       <View>
         <Eyebrow>INTRADAY ALERTS</Eyebrow>
         <Title>Telegram group signals</Title>
-        <Hint>Connect your Telegram user, enable groups, read parsed signals — no auto-trade.</Hint>
+        <Hint>Connect Telegram, enable signal groups, optional per-account MT5 auto-trade.</Hint>
       </View>
 
       {message ? <Text style={[styles.ok, { color: colors.accent }]}>{message}</Text> : null}
@@ -257,6 +380,69 @@ export default function TelegramSignalsScreen() {
           </Card>
 
           <Card>
+            <Text style={[styles.label, { color: colors.muted }]}>MT5 AUTO-TRADE</Text>
+            <Hint>Live signal → order on each checked account at that row's lots.</Hint>
+            <View style={[styles.rowBetween, { marginTop: 10 }]}>
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>Place orders</Text>
+              <Switch
+                value={Boolean(status?.autoTradeEnabled)}
+                onValueChange={(enabled) => void run(() => saveAutoTrade(enabled))}
+              />
+            </View>
+            {mt5Accounts.length === 0 ? (
+              <Hint>Add MT5 accounts under Broker accounts in the menu.</Hint>
+            ) : (
+              <>
+                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Default lots (new rows)</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                  value={defaultVolume}
+                  onChangeText={setDefaultVolume}
+                  keyboardType="decimal-pad"
+                  placeholder="0.01"
+                  placeholderTextColor={colors.quiet}
+                />
+                {mt5Accounts.map((account) => (
+                  <View key={account.id} style={[styles.autoAcctRow, { borderColor: colors.line }]}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
+                        {brokerAccountLabel(account)}
+                      </Text>
+                      <Text style={[styles.sub, { color: colors.quiet }]}>{account.connectionStatus}</Text>
+                    </View>
+                    <Switch
+                      value={Boolean(pickedAccounts[account.id])}
+                      onValueChange={(on) => setPickedAccounts((prev) => ({ ...prev, [account.id]: on }))}
+                    />
+                    <TextInput
+                      style={[styles.lotsInput, { borderColor: colors.line, color: colors.text }]}
+                      value={volumesByAccount[account.id] ?? defaultVolume}
+                      onChangeText={(t) => setVolumesByAccount((prev) => ({ ...prev, [account.id]: t }))}
+                      keyboardType="decimal-pad"
+                      placeholder="Lots"
+                      placeholderTextColor={colors.quiet}
+                    />
+                  </View>
+                ))}
+              </>
+            )}
+            <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Entry tolerance (points)</Text>
+            <TextInput
+              style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+              value={entryTol}
+              onChangeText={setEntryTol}
+              keyboardType="decimal-pad"
+              placeholder="3"
+              placeholderTextColor={colors.quiet}
+            />
+            <PrimaryButton
+              label="Save trade settings"
+              onPress={() => void run(() => saveAutoTrade(Boolean(status?.autoTradeEnabled)))}
+              loading={busy}
+            />
+          </Card>
+
+          <Card>
             <View style={styles.rowBetween}>
               <Text style={[styles.label, { color: colors.muted }]}>BOT NOTIFY</Text>
               <Switch
@@ -313,4 +499,20 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   ok: { fontSize: 12, marginBottom: 4 },
   err: { fontSize: 12, marginBottom: 4 },
+  autoAcctRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  lotsInput: {
+    width: 64,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    fontSize: 12,
+    textAlign: 'center',
+  },
 });

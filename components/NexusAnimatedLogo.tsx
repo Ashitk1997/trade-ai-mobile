@@ -9,9 +9,15 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 export function NexusAnimatedLogo({ size = 38 }: { size?: number }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+  const accent = colors.mint;
+
   const orbit = useSharedValue(0);
   const glow = useSharedValue(0);
   const barA = useSharedValue(0.85);
@@ -44,7 +50,7 @@ export function NexusAnimatedLogo({ size = 38 }: { size?: number }) {
   }));
 
   const frameStyle = useAnimatedStyle(() => ({
-    borderColor: glow.value > 0.6 ? theme.mint : '#3b5648',
+    borderColor: glow.value > 0.6 ? accent : '#3b5648',
     shadowOpacity: 0.25 + glow.value * 0.35,
   }));
 
@@ -91,6 +97,7 @@ export function NexusAnimatedLogo({ size = 38 }: { size?: number }) {
 }
 
 export function ApiLoaderCenter() {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.centerCard}>
       <NexusAnimatedLogo size={56} />
@@ -98,67 +105,69 @@ export function ApiLoaderCenter() {
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', justifyContent: 'center' },
-  frame: {
-    backgroundColor: '#1a2821',
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-    shadowColor: theme.mint,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 4,
-  },
-  orbit: {
-    position: 'absolute',
-    top: '18%',
-    borderWidth: 1,
-    borderColor: '#78d7ae33',
-    borderStyle: 'dashed',
-  },
-  bars: {
-    position: 'absolute',
-    left: '22%',
-    bottom: '28%',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 3,
-    height: '38%',
-  },
-  bar: { backgroundColor: theme.mint, minHeight: 4 },
-  trend: {
-    position: 'absolute',
-    right: '14%',
-    top: '30%',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    opacity: 0.9,
-  },
-  trendSeg: { width: 3, height: 6, borderRadius: 2, backgroundColor: '#526b59' },
-  trendUp: { height: 10, backgroundColor: '#6a8f7a' },
-  trendUpMore: { height: 14, backgroundColor: theme.mint },
-  node: {
-    position: 'absolute',
-    right: '18%',
-    top: '28%',
-    backgroundColor: theme.mint,
-  },
-  centerCard: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: theme.line,
-    backgroundColor: '#151a18f5',
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 12,
-  },
-});
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
+    wrap: { alignItems: 'center', justifyContent: 'center' },
+    frame: {
+      backgroundColor: theme.panel,
+      borderWidth: 1.5,
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      overflow: 'hidden',
+      shadowColor: theme.mint,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 0 },
+      elevation: 4,
+    },
+    orbit: {
+      position: 'absolute',
+      top: '18%',
+      borderWidth: 1,
+      borderColor: `${theme.mint}33`,
+      borderStyle: 'dashed',
+    },
+    bars: {
+      position: 'absolute',
+      left: '22%',
+      bottom: '28%',
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 3,
+      height: '38%',
+    },
+    bar: { backgroundColor: theme.mint, minHeight: 4 },
+    trend: {
+      position: 'absolute',
+      right: '14%',
+      top: '30%',
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 2,
+      opacity: 0.9,
+    },
+    trendSeg: { width: 3, height: 6, borderRadius: 2, backgroundColor: '#526b59' },
+    trendUp: { height: 10, backgroundColor: '#6a8f7a' },
+    trendUpMore: { height: 14, backgroundColor: theme.mint },
+    node: {
+      position: 'absolute',
+      right: '18%',
+      top: '28%',
+      backgroundColor: theme.mint,
+    },
+    centerCard: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 18,
+      paddingHorizontal: 20,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: theme.line,
+      backgroundColor: theme.panel,
+      shadowColor: '#000',
+      shadowOpacity: 0.45,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 12 },
+      elevation: 12,
+    },
+  });
+}

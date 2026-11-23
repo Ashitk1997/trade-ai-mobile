@@ -6,7 +6,9 @@ import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 type Report = {
   period?: string;
@@ -28,6 +30,8 @@ type Report = {
 };
 
 export default function ReportsScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { token } = useAuth();
   const [period, setPeriod] = useState<'day' | 'week'>('day');
   const [report, setReport] = useState<Report | null>(null);
@@ -135,7 +139,8 @@ export default function ReportsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   toggleRow: { flexDirection: 'row', gap: 8, marginBottom: 12, marginTop: 8 },
   toggle: { ...buttonLayout.chip, borderWidth: 1, borderColor: theme.line },
   toggleActive: { backgroundColor: theme.mintDim, borderColor: '#3b5648' },
@@ -154,4 +159,5 @@ const styles = StyleSheet.create({
   positive: { color: theme.mint, fontSize: 13, fontWeight: '700' },
   negative: { color: theme.red, fontSize: 13, fontWeight: '700' },
   error: { color: theme.red, marginVertical: 10 },
-});
+  });
+}

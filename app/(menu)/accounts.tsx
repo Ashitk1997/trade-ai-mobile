@@ -7,7 +7,9 @@ import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describePlanError } from '@/lib/plan-errors';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useAppTheme } from '@/context/AppThemeContext';
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 
 type ConnectionStatus = 'CONNECTED' | 'DISCONNECTED' | 'CONNECTING' | 'UNKNOWN' | 'DEGRADED';
@@ -28,6 +30,9 @@ type AccountPosition = { ticket: number; profit?: number };
 type AccountPendingOrder = { ticket: number; symbol: string };
 
 export default function AccountsScreen() {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+
   const { token, signOut } = useAuth();
   const [rows, setRows] = useState<BrokerAccount[]>([]);
   const [error, setError] = useState('');
@@ -324,9 +329,9 @@ export default function AccountsScreen() {
             </Picker>
           </View>
           <Text style={styles.label}>Account name</Text>
-          <TextInput style={styles.input} value={displayName} onChangeText={setDisplayName} placeholder="e.g. Main live" placeholderTextColor={theme.quiet} />
+          <TextInput style={styles.input} value={displayName} onChangeText={setDisplayName} placeholder="e.g. Main live" placeholderTextColor={colors.quiet} />
           <Text style={styles.label}>Broker company</Text>
-          <TextInput style={styles.input} value={brokerName} onChangeText={setBrokerName} placeholder="e.g. IC Markets" placeholderTextColor={theme.quiet} />
+          <TextInput style={styles.input} value={brokerName} onChangeText={setBrokerName} placeholder="e.g. IC Markets" placeholderTextColor={colors.quiet} />
           <Text style={styles.label}>Connection</Text>
           <View style={styles.pickerWrap}>
             <Picker
@@ -344,19 +349,19 @@ export default function AccountsScreen() {
             value={serverName}
             onChangeText={setServerName}
             placeholder={connectionMode === 'CLUSTER' ? 'Broker-Server-Live' : '183.36.36.88'}
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={colors.quiet}
             autoCapitalize="none"
           />
           {connectionMode === 'HOST' && (
             <>
               <Text style={styles.label}>Port</Text>
-              <TextInput style={styles.input} value={port} onChangeText={setPort} keyboardType="number-pad" placeholder="443" placeholderTextColor={theme.quiet} />
+              <TextInput style={styles.input} value={port} onChangeText={setPort} keyboardType="number-pad" placeholder="443" placeholderTextColor={colors.quiet} />
             </>
           )}
           <Text style={styles.label}>Login</Text>
-          <TextInput style={styles.input} value={accountLogin} onChangeText={setAccountLogin} keyboardType="number-pad" placeholderTextColor={theme.quiet} />
+          <TextInput style={styles.input} value={accountLogin} onChangeText={setAccountLogin} keyboardType="number-pad" placeholderTextColor={colors.quiet} />
           <Text style={styles.label}>Password</Text>
-          <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry placeholderTextColor={theme.quiet} />
+          <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry placeholderTextColor={colors.quiet} />
           <PrimaryButton label="Save account" onPress={() => void createAccount()} loading={saving} disabled={saving} />
         </Card>
       )}
@@ -456,7 +461,8 @@ export default function AccountsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   broker: { color: theme.text, fontSize: 16, fontWeight: '600' },
   platform: { color: theme.muted, fontSize: 12 },
@@ -491,4 +497,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#111614',
   },
   picker: { color: theme.text },
-});
+  });
+}

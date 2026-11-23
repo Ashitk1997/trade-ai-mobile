@@ -7,7 +7,10 @@ import { Card, PrimaryButton } from '@/components/ui';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
 import { shortAccountId } from '@/lib/account-id';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 type LedgerTab = 'open' | 'pending' | 'history';
 
@@ -67,6 +70,7 @@ export function ManualTradeLedger({
   closeAllBusy: boolean;
   closingTicket: number | null;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [tab, setTab] = useState<LedgerTab>('open');
 
   const tabs: { id: LedgerTab; label: string; count: number }[] = [
@@ -197,7 +201,8 @@ export function ManualTradeLedger({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   ledgerTitle: { color: theme.text, fontSize: 16, fontWeight: '700' },
   ledgerHint: { color: theme.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   meta: { color: theme.quiet, fontSize: 11, marginTop: 6 },
@@ -271,4 +276,5 @@ const styles = StyleSheet.create({
   historySym: { color: theme.text, fontSize: 13, fontWeight: '600', flex: 1 },
   historyPnl: { fontSize: 13, fontWeight: '800' },
   historyMeta: { width: '100%', color: theme.quiet, fontSize: 10 },
-});
+  });
+}

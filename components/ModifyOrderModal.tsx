@@ -4,7 +4,10 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { PrimaryButton } from '@/components/ui';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
 import type { OpenPositionRow } from '@/components/open-positions';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 export type ModifyOrderRow = OpenPositionRow & {
   orderType?: string;
@@ -30,6 +33,8 @@ export function ModifyOrderModal({
   onClose: () => void;
   onConfirm: (body: { ticket: number; price?: number; stopLoss?: number; takeProfit?: number }) => void;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   const [price, setPrice] = useState('');
   const [stopLoss, setStopLoss] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
@@ -60,7 +65,7 @@ export function ModifyOrderModal({
                 value={price}
                 onChangeText={setPrice}
                 keyboardType="decimal-pad"
-                placeholderTextColor={theme.quiet}
+                placeholderTextColor={colors.quiet}
               />
             </>
           ) : null}
@@ -71,7 +76,7 @@ export function ModifyOrderModal({
             onChangeText={setStopLoss}
             keyboardType="decimal-pad"
             placeholder="Optional"
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={colors.quiet}
           />
           <Text style={styles.label}>Take profit</Text>
           <TextInput
@@ -80,7 +85,7 @@ export function ModifyOrderModal({
             onChangeText={setTakeProfit}
             keyboardType="decimal-pad"
             placeholder="Optional"
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={colors.quiet}
           />
           <View style={styles.actions}>
             <PrimaryButton label="Cancel" variant="ghost" onPress={onClose} disabled={busy} fill />
@@ -110,7 +115,8 @@ export function ModifyOrderModal({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -139,4 +145,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
-});
+  });
+}

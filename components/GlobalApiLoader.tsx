@@ -3,9 +3,13 @@ import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { ApiLoaderCenter } from '@/components/NexusAnimatedLogo';
 import { setApiLoaderHandlers } from '@/lib/api-loader';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 export function GlobalApiLoader() {
+  const styles = useThemedStyles(createStyles);
+
   const [active, setActive] = useState(false);
   const fade = useRef(new Animated.Value(0)).current;
 
@@ -50,7 +54,8 @@ export function GlobalApiLoader() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
@@ -66,4 +71,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+  });
+}

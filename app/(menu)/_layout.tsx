@@ -37,6 +37,7 @@ export default function MenuLayout() {
       <Stack.Screen name="plan" options={{ title: 'Subscription' }} />
       <Stack.Screen name="profile" options={{ title: 'Profile & theme' }} />
       <Stack.Screen name="telegram-signals" options={{ title: 'TG group signals' }} />
+      <Stack.Screen name="economic-news" options={{ title: 'Economic news' }} />
     </Stack>
   );
 }

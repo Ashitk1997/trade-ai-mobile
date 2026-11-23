@@ -3,7 +3,10 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { PrimaryButton } from '@/components/ui';
 import { partialPercentOf, parseCloseLotsInput } from '@/lib/close-volume';
 import type { OpenPositionRow } from '@/components/open-positions';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useAppTheme } from '@/context/AppThemeContext';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 export function ClosePositionModal({
   row,
@@ -20,6 +23,8 @@ export function ClosePositionModal({
   onClose: () => void;
   onConfirm: (volume: number) => void;
 }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   if (!row) return null;
 
   const parsed = parseCloseLotsInput(lots, row.volume);
@@ -40,7 +45,7 @@ export function ClosePositionModal({
             onChangeText={onChangeLots}
             keyboardType="decimal-pad"
             placeholder={String(row.volume)}
-            placeholderTextColor={theme.quiet}
+            placeholderTextColor={colors.quiet}
           />
           <View style={styles.chips}>
             {([
@@ -81,7 +86,8 @@ export function ClosePositionModal({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -121,4 +127,5 @@ const styles = StyleSheet.create({
   chipText: { color: theme.text, fontSize: 12, fontWeight: '600' },
   error: { color: theme.red, fontSize: 11 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
-});
+  });
+}

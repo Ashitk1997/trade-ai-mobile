@@ -11,7 +11,10 @@ import { apiFetch } from '@/lib/api';
 import { describePlanError } from '@/lib/plan-errors';
 import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useAppTheme } from '@/context/AppThemeContext';
+
 
 type StrategyId = string;
 
@@ -83,6 +86,9 @@ function strategyName(catalog: StrategyDefinition[], id: string): string {
 }
 
 export default function AutoTradeScreen() {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+
   const { token } = useAuth();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
@@ -428,7 +434,7 @@ export default function AutoTradeScreen() {
               <Picker
                 selectedValue={editAccountId}
                 onValueChange={(v) => setEditAccountId(String(v))}
-                dropdownIconColor={theme.mint}
+                dropdownIconColor={colors.mint}
                 style={styles.picker}
               >
                 {connected.map((a) => (
@@ -446,7 +452,7 @@ export default function AutoTradeScreen() {
                   setStrategyId(nextId);
                   if (nextId === 'GOLD_SCALP_M5') setTimeframe(5);
                 }}
-                dropdownIconColor={theme.mint}
+                dropdownIconColor={colors.mint}
                 style={styles.picker}
               >
                 {catalog.map((s) => (
@@ -460,7 +466,7 @@ export default function AutoTradeScreen() {
               <Picker
                 selectedValue={timeframe}
                 onValueChange={(v) => setTimeframe(Number(v))}
-                dropdownIconColor={theme.mint}
+                dropdownIconColor={colors.mint}
                 style={styles.picker}
               >
                 {TIMEFRAME_OPTIONS.map((t) => (
@@ -476,7 +482,7 @@ export default function AutoTradeScreen() {
               onChangeText={(value) => setVolume(value.trim() ? Number(value) : 0)}
               keyboardType="decimal-pad"
               placeholder="0.01"
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
 
             <View style={styles.switchRow}>
@@ -484,8 +490,8 @@ export default function AutoTradeScreen() {
               <Switch
                 value={enablePyramidLayers}
                 onValueChange={setEnablePyramidLayers}
-                trackColor={{ false: theme.line, true: theme.mintDim }}
-                thumbColor={enablePyramidLayers ? theme.mint : theme.quiet}
+                trackColor={{ false: colors.line, true: colors.mintDim }}
+                thumbColor={enablePyramidLayers ? colors.mint : colors.quiet}
               />
             </View>
             <Text style={styles.fieldLabel}>Maximum layers including first entry (1–10)</Text>
@@ -496,7 +502,7 @@ export default function AutoTradeScreen() {
               keyboardType="number-pad"
               editable={enablePyramidLayers}
               placeholder="10"
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
             <Text style={styles.fieldLabel}>Add next layer after (points)</Text>
             <TextInput
@@ -506,7 +512,7 @@ export default function AutoTradeScreen() {
               keyboardType="decimal-pad"
               editable={enablePyramidLayers}
               placeholder="3"
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
 
             <Text style={styles.label}>Run mode (when you Start this account)</Text>
@@ -542,8 +548,8 @@ export default function AutoTradeScreen() {
                   setEnableTargetTrailing(v);
                   if (v) setEnableProfitProtect(false);
                 }}
-                trackColor={{ false: theme.line, true: theme.mintDim }}
-                thumbColor={enableTargetTrailing ? theme.mint : theme.quiet}
+                trackColor={{ false: colors.line, true: colors.mintDim }}
+                thumbColor={enableTargetTrailing ? colors.mint : colors.quiet}
               />
             </View>
             <Text style={styles.fieldLabel}>Wick high — lock % (e.g. 70)</Text>
@@ -554,7 +560,7 @@ export default function AutoTradeScreen() {
               keyboardType="number-pad"
               editable={enableTargetTrailing}
               placeholder="70"
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
             <Text style={styles.fieldLabel}>Min profit lock (pts, e.g. 1)</Text>
             <TextInput
@@ -564,7 +570,7 @@ export default function AutoTradeScreen() {
               keyboardType="decimal-pad"
               editable={enableTargetTrailing}
               placeholder="1"
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
             <View style={styles.switchRow}>
               <Text style={styles.label}>Retrace partial close</Text>
@@ -572,8 +578,8 @@ export default function AutoTradeScreen() {
                 value={enableProfitProtect}
                 onValueChange={setEnableProfitProtect}
                 disabled={enableTargetTrailing}
-                trackColor={{ false: theme.line, true: theme.mintDim }}
-                thumbColor={enableProfitProtect ? theme.mint : theme.quiet}
+                trackColor={{ false: colors.line, true: colors.mintDim }}
+                thumbColor={enableProfitProtect ? colors.mint : colors.quiet}
               />
             </View>
             <Text style={styles.fieldLabel}>Profit protect min (pts)</Text>
@@ -583,7 +589,7 @@ export default function AutoTradeScreen() {
               onChangeText={setProfitProtectMinPoints}
               keyboardType="decimal-pad"
               editable={enableProfitProtect && !enableTargetTrailing}
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
             <Text style={styles.fieldLabel}>Retrace % (trigger)</Text>
             <TextInput
@@ -592,7 +598,7 @@ export default function AutoTradeScreen() {
               onChangeText={setProfitProtectRetracePct}
               keyboardType="number-pad"
               editable={enableProfitProtect && !enableTargetTrailing}
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
             <Text style={styles.fieldLabel}>Book % (lots)</Text>
             <TextInput
@@ -601,7 +607,7 @@ export default function AutoTradeScreen() {
               onChangeText={setProfitProtectBookPct}
               keyboardType="number-pad"
               editable={enableProfitProtect && !enableTargetTrailing}
-              placeholderTextColor={theme.quiet}
+              placeholderTextColor={colors.quiet}
             />
           </Card>
 
@@ -621,7 +627,8 @@ export default function AutoTradeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   summary: { color: theme.muted, fontSize: 12, lineHeight: 18 },
   summaryStrong: { color: theme.mint, fontWeight: '700' },
   sectionTitle: { color: theme.text, fontSize: 14, fontWeight: '600', marginTop: 4 },
@@ -666,4 +673,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#111614',
     marginTop: 4,
   },
-});
+  });
+}

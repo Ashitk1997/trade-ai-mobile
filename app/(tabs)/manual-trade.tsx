@@ -11,7 +11,10 @@ import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describePlanError } from '@/lib/plan-errors';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useAppTheme } from '@/context/AppThemeContext';
+
 import {
   MT5_ORDER_TYPE_OPTIONS,
   Mt5OrderTypeValue,
@@ -20,6 +23,7 @@ import {
 } from '@/lib/mt5-order-types';
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib/volume-lots';
+import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 
 type BrokerAccount = {
   id: string;
@@ -73,14 +77,18 @@ function parseOptionalPrice(raw: string): number | undefined {
 }
 
 export default function ManualTradeScreen() {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+
   const { token } = useAuth();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
-  const [volume, setVolume] = useState('0.01');
+  const [defaultVolume, setDefaultVolume] = useState('0.01');
   const [volumePreset, setVolumePreset] = useState('0.01');
+  const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
   const [orderType, setOrderType] = useState<Mt5OrderTypeValue>('MARKET_BUY');
   const [entryPrice, setEntryPrice] = useState('');
   const [stopLimitPrice, setStopLimitPrice] = useState('');
@@ -115,7 +123,7 @@ export default function ManualTradeScreen() {
     summary: positionsSummary,
     loading: positionsLoading,
     reload: reloadPositions,
-  } = useOpenPositions(token, connectedMt5.length > 0, 12_000);
+  } = useOpenPositions(token, connectedMt5.length > 0, POSITIONS_POLL_MS);
 
   const visiblePositions = useMemo(
     () => allPositions.filter((p) => targetIdSet.has(p.accountId)),
@@ -204,6 +212,15 @@ export default function ManualTradeScreen() {
         }
         return next;
       });
+      setVolumesByAccount((prev) => {
+        const next = { ...prev };
+        for (const a of data) {
+          if (a.platform === 'MT5' && a.connectionStatus === 'CONNECTED' && next[a.id] === undefined) {
+            next[a.id] = defaultVolume;
+          }
+        }
+        return next;
+      });
     } catch (e) {
       setLoadError(describePlanError(e, 'Could not load accounts'));
     }
@@ -225,12 +242,27 @@ export default function ManualTradeScreen() {
 
   function onVolumePresetPick(preset: string) {
     setVolumePreset(preset);
-    if (preset !== VOLUME_PRESET_CUSTOM) setVolume(preset);
+    if (preset !== VOLUME_PRESET_CUSTOM) setDefaultVolume(preset);
   }
 
-  function onVolumeTextChange(text: string) {
-    setVolume(text);
+  function onDefaultVolumeChange(text: string) {
+    setDefaultVolume(text);
     setVolumePreset(volumePresetKey(text));
+  }
+
+  function applyDefaultToAll() {
+    setVolumesByAccount((prev) => {
+      const next = { ...prev };
+      for (const a of connectedMt5) next[a.id] = defaultVolume;
+      return next;
+    });
+  }
+
+  function parseVolumeForAccount(accountId: string): number | undefined {
+    const raw = (volumesByAccount[accountId] ?? defaultVolume).trim();
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0.01) return undefined;
+    return n;
   }
 
   function openClose(row: OpenPositionRow) {
@@ -323,16 +355,14 @@ export default function ManualTradeScreen() {
     );
   }
 
-  async function submitOrder() {
+  async function submitOrder(quickOrderType?: Mt5OrderTypeValue) {
     if (!token) return;
     setFormError('');
     setOutcomes([]);
 
-    const parsedVolume = Number(volume);
-    if (!Number.isFinite(parsedVolume) || parsedVolume < 0.01) {
-      setFormError('Volume must be at least 0.01 lots.');
-      return;
-    }
+    const activeOrderType = quickOrderType ?? orderType;
+    const needsPriceQuick = orderNeedsEntryPrice(activeOrderType);
+    const needsStopLimitQuick = orderNeedsStopLimitPrice(activeOrderType);
 
     const sym = symbol.trim();
     if (!sym) {
@@ -347,19 +377,30 @@ export default function ManualTradeScreen() {
 
     const entry = parseOptionalPrice(entryPrice);
     const stopLimit = parseOptionalPrice(stopLimitPrice);
-    if (needsPrice && entry === undefined) {
+    const accountVolumes: Array<{ accountId: string; volume: number }> = [];
+    for (const id of targetIds) {
+      const vol = parseVolumeForAccount(id);
+      if (vol === undefined) {
+        setFormError('Each account needs at least 0.01 lots.');
+        return;
+      }
+      accountVolumes.push({ accountId: id, volume: vol });
+    }
+    const fallbackVolume = accountVolumes[0]?.volume ?? Number(defaultVolume);
+
+    if (needsPriceQuick && entry === undefined) {
       setFormError('Entry / trigger price is required for this order type.');
       return;
     }
-    if (needsStopLimit && stopLimit === undefined) {
+    if (needsStopLimitQuick && stopLimit === undefined) {
       setFormError('Stop-limit price is required.');
       return;
     }
 
     const sl = parseOptionalPrice(stopLoss);
     const tp = parseOptionalPrice(takeProfit);
-    if (stopLoss.trim() && sl === undefined) {
-      setFormError('Stop loss must be a positive number or empty.');
+    if (sl === undefined) {
+      setFormError('Stop loss is required (positive price level).');
       return;
     }
     if (takeProfit.trim() && tp === undefined) {
@@ -367,10 +408,15 @@ export default function ManualTradeScreen() {
       return;
     }
 
-    const body: Record<string, unknown> = { symbol: sym, orderType, volume: parsedVolume };
+    const body: Record<string, unknown> = {
+      symbol: sym,
+      orderType: activeOrderType,
+      volume: fallbackVolume,
+      accountVolumes,
+    };
     if (entry !== undefined) body.price = entry;
     if (stopLimit !== undefined) body.stopLimitPrice = stopLimit;
-    if (sl !== undefined) body.stopLoss = sl;
+    body.stopLoss = sl;
     if (tp !== undefined) body.takeProfit = tp;
     if (!allConnected) body.accountIds = targetIds;
 
@@ -446,30 +492,56 @@ export default function ManualTradeScreen() {
               <View style={[styles.checkbox, allConnected && styles.checkboxOn]} />
               <Text style={styles.modeText}>Place on all connected accounts</Text>
             </Pressable>
-            {!allConnected ? (
-              <View style={styles.accountList}>
-                {connectedMt5.map((a) => {
-                  const on = Boolean(picked[a.id]);
-                  return (
-                    <Pressable
-                      key={a.id}
-                      onPress={() => toggleAccount(a.id)}
-                      style={({ pressed }) => [styles.accountRow, pressed && { opacity: 0.85 }]}
-                    >
-                      <View style={[styles.checkbox, on && styles.checkboxOn]} />
-                      <View style={styles.accountMeta}>
-                        <Text style={styles.accountName}>{brokerAccountTitle(a)}</Text>
-                        <Text style={styles.accountLogin}>Login {a.accountLogin}</Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
+            <View style={styles.volumeInline}>
+              <View style={[styles.pickerWrap, styles.volumePicker]}>
+                <Picker selectedValue={volumePreset} onValueChange={onVolumePresetPick} style={styles.picker}>
+                  {VOLUME_LOT_PRESETS.map((preset) => (
+                    <Picker.Item key={preset} label={preset} value={preset} />
+                  ))}
+                  <Picker.Item label="…" value={VOLUME_PRESET_CUSTOM} />
+                </Picker>
               </View>
-            ) : (
-              <Text style={styles.targetHint}>
-                Will send to {connectedMt5.length} account{connectedMt5.length === 1 ? '' : 's'} on submit.
-              </Text>
-            )}
+              <TextInput
+                style={[styles.input, styles.volumeInput]}
+                value={defaultVolume}
+                onChangeText={onDefaultVolumeChange}
+                keyboardType="decimal-pad"
+                placeholder="Default lots"
+                placeholderTextColor={colors.quiet}
+              />
+            </View>
+            <Pressable onPress={applyDefaultToAll} style={({ pressed }) => [styles.linkBtn, pressed && { opacity: 0.85 }]}>
+              <Text style={styles.linkBtnText}>Apply default lots to all accounts</Text>
+            </Pressable>
+            <View style={styles.accountList}>
+              {connectedMt5.map((a) => {
+                const on = allConnected || Boolean(picked[a.id]);
+                return (
+                  <View key={a.id} style={[styles.accountRow, !on && { opacity: 0.45 }]}>
+                    {!allConnected ? (
+                      <Pressable onPress={() => toggleAccount(a.id)} style={styles.accountPick}>
+                        <View style={[styles.checkbox, picked[a.id] && styles.checkboxOn]} />
+                      </Pressable>
+                    ) : null}
+                    <View style={styles.accountMeta}>
+                      <Text style={styles.accountName}>{brokerAccountTitle(a)}</Text>
+                      <Text style={styles.accountLogin}>Login {a.accountLogin}</Text>
+                    </View>
+                    <TextInput
+                      style={styles.lotsInput}
+                      value={volumesByAccount[a.id] ?? defaultVolume}
+                      onChangeText={(t) => setVolumesByAccount((p) => ({ ...p, [a.id]: t }))}
+                      keyboardType="decimal-pad"
+                      placeholder="Lots"
+                      placeholderTextColor={colors.quiet}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+            <Text style={styles.targetHint}>
+              One click places on {targetIds.length} account{targetIds.length === 1 ? '' : 's'}.
+            </Text>
           </Card>
 
           <Card>
@@ -494,36 +566,10 @@ export default function ManualTradeScreen() {
                   value={symbol}
                   onChangeText={setSymbol}
                   placeholder="XAUUSD"
-                  placeholderTextColor={theme.quiet}
+                  placeholderTextColor={colors.quiet}
                   autoCapitalize="characters"
                   maxLength={32}
                 />
-              </View>
-              <View style={styles.orderCol}>
-                <Text style={styles.label}>Volume (lots)</Text>
-                <View style={styles.volumeInline}>
-                  <View style={[styles.pickerWrap, styles.volumePicker]}>
-                    <Picker
-                      selectedValue={volumePreset}
-                      onValueChange={onVolumePresetPick}
-                      style={styles.picker}
-                      dropdownIconColor={theme.muted}
-                    >
-                      {VOLUME_LOT_PRESETS.map((preset) => (
-                        <Picker.Item key={preset} label={preset} value={preset} />
-                      ))}
-                      <Picker.Item label="…" value={VOLUME_PRESET_CUSTOM} />
-                    </Picker>
-                  </View>
-                  <TextInput
-                    style={[styles.input, styles.volumeInput]}
-                    value={volume}
-                    onChangeText={onVolumeTextChange}
-                    keyboardType="decimal-pad"
-                    placeholder="0.01"
-                    placeholderTextColor={theme.quiet}
-                  />
-                </View>
               </View>
             </View>
             {needsPrice ? (
@@ -536,7 +582,7 @@ export default function ManualTradeScreen() {
                     onChangeText={setEntryPrice}
                     keyboardType="decimal-pad"
                     placeholder="Required"
-                    placeholderTextColor={theme.quiet}
+                    placeholderTextColor={colors.quiet}
                   />
                 </View>
                 {needsStopLimit ? (
@@ -548,7 +594,7 @@ export default function ManualTradeScreen() {
                       onChangeText={setStopLimitPrice}
                       keyboardType="decimal-pad"
                       placeholder="Required"
-                      placeholderTextColor={theme.quiet}
+                      placeholderTextColor={colors.quiet}
                     />
                   </View>
                 ) : null}
@@ -556,14 +602,14 @@ export default function ManualTradeScreen() {
             ) : null}
             <View style={styles.orderRow}>
               <View style={styles.orderCol}>
-                <Text style={styles.label}>Stop loss</Text>
+                <Text style={styles.label}>Stop loss (required)</Text>
                 <TextInput
                   style={styles.input}
                   value={stopLoss}
                   onChangeText={setStopLoss}
                   keyboardType="decimal-pad"
-                  placeholder="Optional"
-                  placeholderTextColor={theme.quiet}
+                  placeholder="Required"
+                  placeholderTextColor={colors.quiet}
                 />
               </View>
               <View style={styles.orderCol}>
@@ -574,7 +620,7 @@ export default function ManualTradeScreen() {
                   onChangeText={setTakeProfit}
                   keyboardType="decimal-pad"
                   placeholder="Optional"
-                  placeholderTextColor={theme.quiet}
+                  placeholderTextColor={colors.quiet}
                 />
               </View>
             </View>
@@ -582,10 +628,10 @@ export default function ManualTradeScreen() {
             {formError ? <Text style={styles.error}>{formError}</Text> : null}
 
             <PrimaryButton
-              label={busy ? 'Placing…' : 'Place order'}
+              label={busy ? 'Placing…' : `Place on all (${orderType.replace(/_/g, ' ')})`}
               onPress={() => void submitOrder()}
               loading={busy}
-              disabled={busy}
+              disabled={busy || targetIds.length === 0}
             />
             <Text style={styles.targetHint}>
               Targets: {targetIds.length} account{targetIds.length === 1 ? '' : 's'}
@@ -650,7 +696,8 @@ export default function ManualTradeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   sectionLabel: { color: theme.text, fontSize: 14, fontWeight: '600' },
   label: { color: theme.muted, fontSize: 12, marginTop: 8 },
   input: {
@@ -711,4 +758,21 @@ const styles = StyleSheet.create({
   volumePicker: { flex: 1, marginTop: 4 },
   volumeInput: { flex: 1, marginTop: 4 },
   elapsedOk: { color: theme.mint, fontSize: 12, fontWeight: '600', lineHeight: 18 },
-});
+  lotsInput: {
+    width: 64,
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    color: theme.text,
+    backgroundColor: '#111614',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  accountPick: { padding: 2 },
+  linkBtn: { marginTop: 8, alignSelf: 'flex-start' },
+  linkBtnText: { color: theme.mint, fontSize: 12, fontWeight: '600' },
+  quickRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  });
+}

@@ -3,7 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 import { ManualPaymentModal } from '@/components/ManualPaymentModal';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
 import { useAuth } from '@/context/AuthContext';
@@ -18,6 +20,8 @@ import type {
 } from '@/lib/billing';
 
 export default function PlanScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { token } = useAuth();
   const [plans, setPlans] = useState<BillingPlan[]>([]);
   const [usage, setUsage] = useState<BillingUsageResponse | null>(null);
@@ -178,7 +182,8 @@ export default function PlanScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   planName: { color: theme.mint, fontSize: 20, fontWeight: '700', marginBottom: 8 },
   meta: { color: theme.muted, fontSize: 13, marginBottom: 4 },
   warn: { color: theme.red, fontSize: 13, marginBottom: 4 },
@@ -192,4 +197,5 @@ const styles = StyleSheet.create({
   per: { color: theme.muted, fontSize: 14, fontWeight: '500' },
   limits: { color: theme.muted, fontSize: 12 },
   feature: { color: theme.muted, fontSize: 11, lineHeight: 16 },
-});
+  });
+}

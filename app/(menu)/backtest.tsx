@@ -5,7 +5,10 @@ import { Picker } from '@react-native-picker/picker';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useAppTheme } from '@/context/AppThemeContext';
+
 
 type BrokerAccount = { id: string; brokerName: string; connectionStatus: string };
 
@@ -22,6 +25,9 @@ type BacktestSummary = {
 };
 
 export default function BacktestScreen() {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+
   const { token } = useAuth();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [accountId, setAccountId] = useState('');
@@ -81,7 +87,7 @@ export default function BacktestScreen() {
           <Picker
             selectedValue={accountId}
             onValueChange={(v) => setAccountId(String(v))}
-            dropdownIconColor={theme.mint}
+            dropdownIconColor={colors.mint}
             style={styles.picker}
           >
             {accounts.map((a) => (
@@ -106,10 +112,12 @@ export default function BacktestScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   label: { color: theme.muted, fontSize: 12, marginBottom: 6 },
   pickerWrap: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, marginBottom: 12 },
   picker: { color: theme.text },
   stat: { color: theme.text, fontSize: 13, marginBottom: 6 },
   error: { color: theme.red, marginTop: 10 },
-});
+  });
+}

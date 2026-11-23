@@ -5,7 +5,9 @@ import { Card, PrimaryButton } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { ApiError, apiFetch } from '@/lib/api';
-import { theme } from '@/constants/theme';
+import type { ThemeColors } from '@/constants/theme';
+import { useThemedStyles } from '@/hooks/useThemedStyles';
+
 
 type HistoryRow = {
   accountId: string;
@@ -22,6 +24,8 @@ type HistoryRow = {
 };
 
 export function BrokerTradeHistory({ limit = 40 }: { limit?: number }) {
+  const styles = useThemedStyles(createStyles);
+
   const { token } = useAuth();
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [error, setError] = useState('');
@@ -79,7 +83,8 @@ export function BrokerTradeHistory({ limit = 40 }: { limit?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ThemeColors) {
+  return StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { color: theme.text, fontSize: 14, fontWeight: '700', flex: 1 },
   meta: { color: theme.muted, fontSize: 11 },
@@ -95,4 +100,5 @@ const styles = StyleSheet.create({
   pos: { color: theme.mint, fontSize: 13, fontWeight: '700' },
   neg: { color: theme.red, fontSize: 13, fontWeight: '700' },
   error: { color: theme.red, fontSize: 12 },
-});
+  });
+}
