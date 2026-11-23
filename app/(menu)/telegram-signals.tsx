@@ -135,7 +135,7 @@ export default function TelegramSignalsScreen() {
     const [st, gr, sg] = await Promise.all([
       apiFetch<ConnectionStatus>('/telegram-group-signals/status', { token }),
       apiFetch<GroupRow[]>('/telegram-group-signals/groups', { token }),
-      apiFetch<SignalRow[]>('/telegram-group-signals/signals?limit=25', { token }),
+      apiFetch<SignalRow[]>('/telegram-group-signals/signals?limit=80&today=true', { token }),
     ]);
     setStatus(st);
     applyAutoTradeState(st);
