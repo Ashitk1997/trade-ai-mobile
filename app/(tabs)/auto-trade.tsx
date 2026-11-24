@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { apiFetch } from '@/lib/api';
 import { describePlanError } from '@/lib/plan-errors';
+import { defaultTimeframeForStrategy } from '@/lib/strategy-timeframes';
 import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
@@ -450,7 +451,7 @@ export default function AutoTradeScreen() {
                 onValueChange={(v) => {
                   const nextId = String(v);
                   setStrategyId(nextId);
-                  if (nextId === 'GOLD_SCALP_M5') setTimeframe(5);
+                  setTimeframe(defaultTimeframeForStrategy(nextId));
                 }}
                 dropdownIconColor={colors.mint}
                 style={styles.picker}

@@ -8,6 +8,7 @@ import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describePlanError } from '@/lib/plan-errors';
+import { chartTimeframeForStrategy, defaultTimeframeForStrategy, strategyUsesFixedChartTimeframe } from '@/lib/strategy-timeframes';
 import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
@@ -15,16 +16,6 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 const LIVE_REFRESH_MS = 30_000;
 
-function isGoldScalpH4Strategy(id: string) {
-  return id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP';
-}
-
-function isGoldScalpH1Strategy(id: string) {
-  return id === 'GOLD_SCALP_H1';
-}
-function isGoldScalpM5Strategy(id: string) {
-  return id === 'GOLD_SCALP_M5';
-}
 const PUBLIC_ACCOUNT = '';
 
 type BrokerAccount = { id: string; platform?: string; brokerName: string; connectionStatus: string };
@@ -87,13 +78,7 @@ export default function ChartScreen() {
 
   const buildBody = useCallback(() => {
     const useAccount = accountId && connected.some((a) => a.id === accountId);
-    const payloadTf = isGoldScalpH4Strategy(strategyId)
-      ? 16388
-      : isGoldScalpH1Strategy(strategyId)
-        ? 16385
-        : isGoldScalpM5Strategy(strategyId)
-          ? 5
-        : timeframe;
+    const payloadTf = chartTimeframeForStrategy(strategyId, timeframe);
     return {
       ...(useAccount ? { accountId } : {}),
       strategyId,
@@ -145,9 +130,7 @@ export default function ChartScreen() {
   }, [token, load]);
 
   const last = payload?.bars?.[payload.bars.length - 1];
-  const tfShown =
-    payload?.timeframe
-    ?? (isGoldScalpH4Strategy(strategyId) ? 16388 : isGoldScalpH1Strategy(strategyId) ? 16385 : isGoldScalpM5Strategy(strategyId) ? 5 : timeframe);
+  const tfShown = payload?.timeframe ?? chartTimeframeForStrategy(strategyId, timeframe);
 
   return (
     <Screen scroll>
@@ -172,8 +155,9 @@ export default function ChartScreen() {
           <Picker
             selectedValue={strategyId}
             onValueChange={(id) => {
-              setStrategyId(String(id));
-              if (isGoldScalpM5Strategy(String(id))) setTimeframe(5);
+              const next = String(id);
+              setStrategyId(next);
+              setTimeframe(defaultTimeframeForStrategy(next));
             }}
             enabled={catalog.length > 0}
           >
@@ -187,21 +171,17 @@ export default function ChartScreen() {
           <Picker
             selectedValue={timeframe}
             onValueChange={(v) => setTimeframe(Number(v))}
-            enabled={!isGoldScalpH4Strategy(strategyId) && !isGoldScalpH1Strategy(strategyId) && !isGoldScalpM5Strategy(strategyId)}
+            enabled={!strategyUsesFixedChartTimeframe(strategyId)}
           >
             {TIMEFRAME_OPTIONS.map((t) => (
               <Picker.Item key={t.value} label={t.label} value={t.value} />
             ))}
           </Picker>
         </View>
-        {isGoldScalpH4Strategy(strategyId) ? (
-          <Text style={styles.hintSmall}>Gold Scalp (H4) uses fixed MT5 H4 (16388), not M1–D1.</Text>
-        ) : null}
-        {isGoldScalpH1Strategy(strategyId) ? (
-          <Text style={styles.hintSmall}>Gold Scalping (H1) uses fixed MT5 H1 (16385).</Text>
-        ) : null}
-        {isGoldScalpM5Strategy(strategyId) ? (
-          <Text style={styles.hintSmall}>Gold Scalping (M5) uses fixed MT5 M5 timeframe.</Text>
+        {strategyUsesFixedChartTimeframe(strategyId) ? (
+          <Text style={styles.hintSmall}>
+            Chart locked to {timeframeLabel(chartTimeframeForStrategy(strategyId, timeframe))} for this strategy.
+          </Text>
         ) : null}
         <PrimaryButton
           label={busy ? 'Loading…' : 'Refresh chart'}
