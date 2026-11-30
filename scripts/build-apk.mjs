@@ -64,8 +64,9 @@ if (!existsSync(androidDir)) {
 }
 
 if (variant === 'release') {
-  const patch = path.join(root, 'scripts', 'patch-android-local-release.mjs');
-  run('node', [patch]);
+  run('node', [path.join(root, 'scripts', 'patch-android-local-release.mjs')]);
+  run('node', [path.join(root, 'scripts', 'patch-android-release-safe.mjs')]);
+  run('node', [path.join(root, 'scripts', 'patch-android-proguard.mjs')]);
 }
 
 applyCmakeShortPathPatch();
@@ -108,6 +109,13 @@ mkdirSync(outDir, { recursive: true });
 const apkName = `TradeAI-Pro-v${version}-b${versionCode}-${variant}.apk`;
 const apkDest = path.join(outDir, apkName);
 copyFileSync(apkSrc, apkDest);
+
+if (variant === 'debug') {
+  console.log(
+    '\n[note] DEBUG APK needs Metro on your PC (expo start --dev-client + same Wi‑Fi or adb reverse tcp:8081 tcp:8081).\n' +
+      '       For install-and-open without Metro, run: npm run apk:release\n',
+  );
+}
 
 const manifest = {
   version,

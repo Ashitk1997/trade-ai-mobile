@@ -302,8 +302,8 @@ export default function AccountsScreen() {
   return (
     <Screen scroll refreshing={refreshing} onRefresh={() => void onRefresh()}>
       <View>
-        <Eyebrow>BROKER</Eyebrow>
-        <Title>Accounts</Title>
+        <Eyebrow>NEW CONNECTION · SAVED TERMINALS</Eyebrow>
+        <Title>Broker accounts</Title>
         <Hint>Add MT5, then Connect — same MetaRPC flow as web. Disconnect saves MetaRPC billing when not trading.</Hint>
       </View>
 
@@ -320,7 +320,7 @@ export default function AccountsScreen() {
 
       {showAdd && (
         <Card>
-          <Text style={styles.formTitle}>New account</Text>
+          <Text style={styles.formTitle}>Add broker account</Text>
           <Text style={styles.label}>Platform</Text>
           <View style={styles.pickerWrap}>
             <Picker selectedValue={platform} onValueChange={(v) => setPlatform(v as 'MT4' | 'MT5')} style={styles.picker}>

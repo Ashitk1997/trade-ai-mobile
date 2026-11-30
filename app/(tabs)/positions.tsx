@@ -44,10 +44,16 @@ export default function PositionsScreen() {
     [accounts],
   );
 
-  const { positions, summary, loading, refreshing, error, movedKeys, reload } = useOpenPositions(
+  const warmTickTargets = useMemo(
+  () => connected.map((account) => ({ accountId: account.id, symbol: 'XAUUSD' })),
+    [connected],
+  );
+
+  const { positions, summary, loading, refreshing, error, movedKeys, tickLive, reload } = useOpenPositions(
     token,
     connected.length > 0,
     POSITIONS_POLL_MS,
+    warmTickTargets,
   );
 
   const loadAccounts = useCallback(async () => {
@@ -214,7 +220,11 @@ export default function PositionsScreen() {
       <View>
         <Eyebrow>LIVE FROM MT5</Eyebrow>
         <Title>All positions</Title>
-        <Hint>Pull down to refresh — only P/L and open trades update; list order stays by ticket.</Hint>
+        <Hint>
+          {tickLive
+            ? 'Hybrid P/L: 5s MetaRPC sync + live tick estimates between refreshes (same as web).'
+            : 'Connect MT5 and open positions — live ticks fill P/L between 5s broker syncs.'}
+        </Hint>
       </View>
 
       <PlanUsageBanner />

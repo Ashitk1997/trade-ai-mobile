@@ -11,7 +11,7 @@
       "supportsTablet": true
     },
     "android": {
-      "versionCode": 2,
+      "versionCode": 9,
       "package": "com.tradeai.pro",
       "adaptiveIcon": {
         "backgroundColor": "#101413",
@@ -41,7 +41,23 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#78d7ae",
+          "defaultChannel": "tradeai_default",
+          "enableBackgroundRemoteNotifications": true,
+          "sounds": [
+            "./assets/sounds/notif_default.wav",
+            "./assets/sounds/notif_error.wav",
+            "./assets/sounds/notif_warn.wav",
+            "./assets/sounds/notif_success.wav",
+            "./assets/sounds/notif_trade.wav"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

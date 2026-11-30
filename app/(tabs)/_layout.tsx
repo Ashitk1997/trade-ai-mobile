@@ -2,12 +2,13 @@ import { router, Tabs, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
+import { NotificationsBell } from '@/components/NotificationsBell';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
@@ -21,7 +22,8 @@ type MenuRoute =
   | '/(menu)/plan'
   | '/(menu)/profile'
   | '/(menu)/telegram-signals'
-  | '/(menu)/economic-news';
+  | '/(menu)/economic-news'
+  | '/(menu)/notifications';
 
 type DrawerLink =
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
@@ -65,6 +67,12 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
   {
     title: 'More',
     links: [
+      {
+        label: 'Notifications',
+        target: { kind: 'menu', route: '/(menu)/notifications' },
+        icon: { ios: 'bell', android: 'notifications', web: 'notifications' },
+        subtitle: 'Auto-trade · brokers · TG',
+      },
       {
         label: 'Broker accounts',
         target: { kind: 'menu', route: '/(menu)/accounts' },
@@ -153,7 +161,7 @@ export default function TabLayout() {
   const [visible, setVisible] = useState(false);
   const slide = useRef(new Animated.Value(-300)).current;
   const fade = useRef(new Animated.Value(0)).current;
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const { colors } = useAppTheme();
 
   useEffect(() => {
@@ -208,6 +216,7 @@ export default function TabLayout() {
               <SymbolView name={{ ios: 'line.3.horizontal', android: 'menu', web: 'menu' }} tintColor={colors.text} size={23} />
             </Pressable>
           ),
+          headerRight: () => <NotificationsBell />,
         }}
       >
         <Tabs.Screen
@@ -280,24 +289,49 @@ export default function TabLayout() {
               </Text>
               <Text style={[styles.userRole, { color: colors.muted }]}>{user?.role?.replace('_', ' ') ?? ''}</Text>
             </View>
-            {drawerSections.map((section) => (
-              <View key={section.title} style={styles.drawerSection}>
-                <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                {section.links.map((item) => (
-                  <Pressable
-                    key={item.label}
-                    style={({ pressed }) => [styles.drawerItem, pressed && { backgroundColor: colors.accentDim }]}
-                    onPress={() => openDrawerLink(item)}
-                  >
-                    <SymbolView name={item.icon} tintColor={colors.muted} size={20} />
-                    <View style={styles.drawerItemText}>
-                      <Text style={[styles.drawerLabel, { color: colors.text }]}>{item.label}</Text>
-                      {item.subtitle ? <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.subtitle}</Text> : null}
-                    </View>
-                  </Pressable>
-                ))}
-              </View>
-            ))}
+            <ScrollView
+              style={styles.drawerScroll}
+              contentContainerStyle={styles.drawerScrollContent}
+              showsVerticalScrollIndicator
+              keyboardShouldPersistTaps="handled"
+            >
+              {drawerSections.map((section) => (
+                <View key={section.title} style={styles.drawerSection}>
+                  <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
+                  {section.links.map((item) => (
+                    <Pressable
+                      key={item.label}
+                      style={({ pressed }) => [styles.drawerItem, pressed && { backgroundColor: colors.accentDim }]}
+                      onPress={() => openDrawerLink(item)}
+                    >
+                      <SymbolView name={item.icon} tintColor={colors.muted} size={20} />
+                      <View style={styles.drawerItemText}>
+                        <Text style={[styles.drawerLabel, { color: colors.text }]}>{item.label}</Text>
+                        {item.subtitle ? <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.subtitle}</Text> : null}
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ))}
+            </ScrollView>
+            <Pressable
+              accessibilityLabel="Sign out"
+              style={({ pressed }) => [
+                styles.drawerSignOut,
+                {
+                  borderTopColor: colors.line,
+                  backgroundColor: pressed ? '#2a1818' : colors.panel,
+                  paddingBottom: 10 + safeBottom,
+                },
+              ]}
+              onPress={() => {
+                setDrawerOpen(false);
+                setTimeout(() => void signOut(), 240);
+              }}
+            >
+              <SymbolView name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }} tintColor="#f0a8a8" size={20} />
+              <Text style={styles.drawerSignOutLabel}>Sign out</Text>
+            </Pressable>
           </Animated.View>
         </View>
       </Modal>
@@ -318,7 +352,29 @@ const styles = StyleSheet.create({
   menuButton: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   drawerLayer: { flex: 1, flexDirection: 'row' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.62)' },
-  drawer: { width: 292, maxWidth: '84%', paddingTop: 58, paddingHorizontal: 15, borderRightWidth: 1 },
+  drawer: {
+    width: 292,
+    maxWidth: '84%',
+    height: '100%',
+    paddingTop: 58,
+    paddingHorizontal: 15,
+    borderRightWidth: 1,
+    flexDirection: 'column',
+  },
+  drawerScroll: { flex: 1, minHeight: 0 },
+  drawerScrollContent: { paddingBottom: 12 },
+  drawerSignOut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 52,
+    marginHorizontal: -15,
+    paddingHorizontal: 15,
+    paddingBottom: 8,
+    borderTopWidth: 1,
+  },
+  drawerSignOutLabel: { color: '#f0a8a8', fontSize: 14, fontWeight: '700' },
   drawerHead: { borderBottomWidth: 1, paddingBottom: 18, marginBottom: 10, gap: 7 },
   brand: { fontSize: 13, fontWeight: '800' },
   userEmail: { fontSize: 13, fontWeight: '600' },

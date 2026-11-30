@@ -55,6 +55,10 @@ type ConnectionStatus = {
   autoTradeAccountId?: string;
   autoTradeVolume?: number;
   autoTradeEntryTolerancePoints?: number;
+  autoTradeTrailSlEnabled?: boolean;
+  autoTradeTrailStartPoints?: number;
+  autoTradeTrailSlUpsidePoints?: number;
+  autoTradeTrailSlDownsidePoints?: number;
 };
 
 type BrokerAccount = {
@@ -116,6 +120,10 @@ export default function TelegramSignalsScreen() {
   const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
   const [defaultVolume, setDefaultVolume] = useState('0.01');
   const [entryTol, setEntryTol] = useState('3');
+  const [trailEnabled, setTrailEnabled] = useState(false);
+  const [trailStart, setTrailStart] = useState('20');
+  const [trailUpside, setTrailUpside] = useState('5');
+  const [trailDownside, setTrailDownside] = useState('5');
 
   const mt5Accounts = useMemo(
     () => brokerAccounts.filter((row) => row.platform === 'MT5'),
@@ -128,6 +136,10 @@ export default function TelegramSignalsScreen() {
     setVolumesByAccount((prev) => ({ ...prev, ...merged.volumes }));
     setDefaultVolume(merged.defaultVolume);
     setEntryTol(merged.entryTol);
+    setTrailEnabled(Boolean(st?.autoTradeTrailSlEnabled));
+    if (st?.autoTradeTrailStartPoints != null) setTrailStart(String(st.autoTradeTrailStartPoints));
+    if (st?.autoTradeTrailSlUpsidePoints != null) setTrailUpside(String(st.autoTradeTrailSlUpsidePoints));
+    if (st?.autoTradeTrailSlDownsidePoints != null) setTrailDownside(String(st.autoTradeTrailSlDownsidePoints));
   }, []);
 
   const reload = useCallback(async () => {
@@ -189,6 +201,9 @@ export default function TelegramSignalsScreen() {
       return;
     }
     const tol = Number.parseFloat(entryTol);
+    const startPts = Number.parseFloat(trailStart);
+    const upPts = Number.parseFloat(trailUpside);
+    const downPts = Number.parseFloat(trailDownside);
     await apiFetch('/telegram-group-signals/settings/auto-trade', {
       token,
       method: 'PATCH',
@@ -196,6 +211,11 @@ export default function TelegramSignalsScreen() {
         enabled,
         accountVolumes: accountVolumes ?? [],
         entryTolerancePoints: Number.isFinite(tol) ? tol : 3,
+        trailSlEnabled: trailEnabled,
+        trailStartPoints: Number.isFinite(startPts) ? startPts : 20,
+        trailSlUpsidePoints: Number.isFinite(upPts) ? upPts : 5,
+        trailSlDownsidePoints: Number.isFinite(downPts) ? downPts : 5,
+        omitTakeProfit: trailEnabled,
       }),
     });
     setMessage(
@@ -435,6 +455,53 @@ export default function TelegramSignalsScreen() {
               placeholder="3"
               placeholderTextColor={colors.quiet}
             />
+            <PrimaryButton
+              label={trailEnabled ? 'SL trail: ON (tap to turn off)' : 'SL trail: OFF (tap to turn on)'}
+              variant={trailEnabled ? 'mint' : 'ghost'}
+              onPress={() =>
+                void run(async () => {
+                  const next = !trailEnabled;
+                  const st = await apiFetch<ConnectionStatus>('/telegram-group-signals/settings/trail-sl', {
+                    token,
+                    method: 'PATCH',
+                    body: JSON.stringify({ enabled: next }),
+                  });
+                  setStatus(st);
+                  setTrailEnabled(next);
+                  setMessage(
+                    next
+                      ? 'SL trail ON — push when SL moves.'
+                      : 'SL trail OFF — signal SL + TP.',
+                  );
+                })
+              }
+              loading={busy}
+            />
+            {trailEnabled ? (
+              <>
+                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Start after peak (pts)</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                  value={trailStart}
+                  onChangeText={setTrailStart}
+                  keyboardType="decimal-pad"
+                />
+                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Trail upside (BUY step)</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                  value={trailUpside}
+                  onChangeText={setTrailUpside}
+                  keyboardType="decimal-pad"
+                />
+                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Trail downside (SELL step)</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                  value={trailDownside}
+                  onChangeText={setTrailDownside}
+                  keyboardType="decimal-pad"
+                />
+              </>
+            ) : null}
             <PrimaryButton
               label="Save trade settings"
               onPress={() => void run(() => saveAutoTrade(Boolean(status?.autoTradeEnabled)))}

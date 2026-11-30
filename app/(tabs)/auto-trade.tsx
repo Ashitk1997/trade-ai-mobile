@@ -15,6 +15,7 @@ import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
+import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
 
 
 type StrategyId = string;
@@ -49,6 +50,7 @@ type AutoTradeSession = {
   profitProtectMinPoints?: number;
   profitProtectRetracePct?: number;
   profitProtectBookPct?: number;
+  enableCapitalGrowthMode?: boolean;
   lastError?: string;
   lastSignal?: string;
 };
@@ -110,6 +112,7 @@ export default function AutoTradeScreen() {
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
   const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
   const [profitProtectBookPct, setProfitProtectBookPct] = useState('50');
+  const [enableCapitalGrowthMode, setEnableCapitalGrowthMode] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -147,6 +150,7 @@ export default function AutoTradeScreen() {
         setProfitProtectMinPoints(String(row.profitProtectMinPoints ?? 10));
         setProfitProtectRetracePct(String(row.profitProtectRetracePct ?? 50));
         setProfitProtectBookPct(String(row.profitProtectBookPct ?? 50));
+        setEnableCapitalGrowthMode(Boolean(row.enableCapitalGrowthMode));
       } else {
         setStrategyId(DEFAULT_STRATEGY);
         setTimeframe(DEFAULT_TF);
@@ -163,10 +167,13 @@ export default function AutoTradeScreen() {
         setProfitProtectMinPoints('10');
         setProfitProtectRetracePct('50');
         setProfitProtectBookPct('50');
+        setEnableCapitalGrowthMode(false);
       }
     },
     [],
   );
+
+  const showTrailPyramid = deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
 
   const exitSettingsBody = useMemo(
     () => ({
@@ -486,35 +493,39 @@ export default function AutoTradeScreen() {
               placeholderTextColor={colors.quiet}
             />
 
-            <View style={styles.switchRow}>
-              <Text style={styles.label}>Enable pyramid entries</Text>
-              <Switch
-                value={enablePyramidLayers}
-                onValueChange={setEnablePyramidLayers}
-                trackColor={{ false: colors.line, true: colors.mintDim }}
-                thumbColor={enablePyramidLayers ? colors.mint : colors.quiet}
-              />
-            </View>
-            <Text style={styles.fieldLabel}>Maximum layers including first entry (1–10)</Text>
-            <TextInput
-              style={styles.input}
-              value={pyramidMaxLayers}
-              onChangeText={setPyramidMaxLayers}
-              keyboardType="number-pad"
-              editable={enablePyramidLayers}
-              placeholder="10"
-              placeholderTextColor={colors.quiet}
-            />
-            <Text style={styles.fieldLabel}>Add next layer after (points)</Text>
-            <TextInput
-              style={styles.input}
-              value={pyramidStepPoints}
-              onChangeText={setPyramidStepPoints}
-              keyboardType="decimal-pad"
-              editable={enablePyramidLayers}
-              placeholder="3"
-              placeholderTextColor={colors.quiet}
-            />
+            {showTrailPyramid ? (
+              <>
+                <View style={styles.switchRow}>
+                  <Text style={styles.label}>Enable pyramid entries</Text>
+                  <Switch
+                    value={enablePyramidLayers}
+                    onValueChange={setEnablePyramidLayers}
+                    trackColor={{ false: colors.line, true: colors.mintDim }}
+                    thumbColor={enablePyramidLayers ? colors.mint : colors.quiet}
+                  />
+                </View>
+                <Text style={styles.fieldLabel}>Maximum layers including first entry (1–10)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={pyramidMaxLayers}
+                  onChangeText={setPyramidMaxLayers}
+                  keyboardType="number-pad"
+                  editable={enablePyramidLayers}
+                  placeholder="10"
+                  placeholderTextColor={colors.quiet}
+                />
+                <Text style={styles.fieldLabel}>Add next layer after (points)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={pyramidStepPoints}
+                  onChangeText={setPyramidStepPoints}
+                  keyboardType="decimal-pad"
+                  editable={enablePyramidLayers}
+                  placeholder="3"
+                  placeholderTextColor={colors.quiet}
+                />
+              </>
+            ) : null}
 
             <Text style={styles.label}>Run mode (when you Start this account)</Text>
             <View style={styles.modeRow}>
@@ -539,6 +550,8 @@ export default function AutoTradeScreen() {
             ) : null}
           </Card>
 
+          {showTrailPyramid ? (
+            <>
           <Text style={styles.sectionTitle}>Exits & profit protect</Text>
           <Card>
             <View style={styles.switchRow}>
@@ -611,6 +624,8 @@ export default function AutoTradeScreen() {
               placeholderTextColor={colors.quiet}
             />
           </Card>
+            </>
+          ) : null}
 
           <PrimaryButton
             label="Save setup for this account"

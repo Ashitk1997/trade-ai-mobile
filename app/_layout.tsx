@@ -1,3 +1,5 @@
+import 'react-native-reanimated';
+
 import { useFonts } from 'expo-font';
 import { DarkTheme, ThemeProvider, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -5,11 +7,14 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import 'react-native-reanimated';
+
+import '@/lib/background-notification-task';
 
 import { AuthGate } from '@/components/AuthGate';
 import { BrandedBootScreen } from '@/components/BrandedBootScreen';
 import { AuthProvider } from '@/context/AuthContext';
+import { NotificationUnreadProvider } from '@/context/NotificationUnreadContext';
+import { PushNotificationBootstrap } from '@/components/PushNotificationBootstrap';
 import { AppThemeProvider, useAppTheme } from '@/context/AppThemeContext';
 import { withLegacyThemeKeys } from '@/constants/theme';
 
@@ -83,14 +88,17 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (error) throw error;
+    if (error) {
+      console.warn('[fonts] SpaceMono failed — continuing without custom font.', error);
+      void SplashScreen.hideAsync();
+    }
   }, [error]);
 
   useEffect(() => {
     if (loaded) SplashScreen.hideAsync();
   }, [loaded]);
 
-  if (!loaded) {
+  if (!loaded && !error) {
     return (
       <SafeAreaProvider>
         <AppThemeProvider>
@@ -103,9 +111,12 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppThemeProvider>
-          <ThemedNavigator />
-        </AppThemeProvider>
+        <NotificationUnreadProvider>
+          <AppThemeProvider>
+            <PushNotificationBootstrap />
+            <ThemedNavigator />
+          </AppThemeProvider>
+        </NotificationUnreadProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

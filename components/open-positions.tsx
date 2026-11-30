@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { shortAccountId } from '@/lib/account-id';
@@ -9,7 +9,14 @@ import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
-import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
+import { estimatePositionProfit, type ProfitAnchor } from '@/lib/position-profit-estimate';
+import {
+  TICK_ESTIMATE_MAX_AGE_MS,
+  TICK_STREAM_LIVE_MS,
+  TICK_UI_REFRESH_MS,
+} from '@/lib/live-tick-timing';
+import { MAX_TICK_STREAMS, POSITIONS_POLL_MS } from '@/lib/positions-poll';
+import { tickKey, type TickTarget, useLiveTicks } from '@/hooks/use-live-ticks';
 
 export type OpenPositionRow = {
   accountId: string;
@@ -24,6 +31,8 @@ export type OpenPositionRow = {
   stopLoss?: number;
   takeProfit?: number;
   profit?: number;
+  currentPrice?: number;
+  priceSource?: 'stream' | 'poll';
 };
 
 type OpenPositionsResponse = {
@@ -49,15 +58,93 @@ function rowKey(row: OpenPositionRow) {
   return `${row.accountId}:${row.ticket}`;
 }
 
-export function useOpenPositions(token: string | null, poll: boolean, pollMs = POSITIONS_POLL_MS) {
+export function useOpenPositions(
+  token: string | null,
+  poll: boolean,
+  pollMs = POSITIONS_POLL_MS,
+  warmTickTargets: TickTarget[] = [],
+) {
   const [positions, setPositions] = useState<OpenPositionRow[]>([]);
   const [summary, setSummary] = useState<OpenPositionsResponse['summary'] | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [tickLive, setTickLive] = useState(false);
   /** Tickets whose profit changed on the last successful sync. */
   const [movedKeys, setMovedKeys] = useState<Set<string>>(new Set());
   const hadRows = useRef(false);
+  const anchorsRef = useRef<Map<string, ProfitAnchor>>(new Map());
+  const ticksRef = useRef<Record<string, { bid: number; ask: number; source: 'stream' | 'poll'; receivedAt: number }>>({});
+  const brokerRowsRef = useRef<OpenPositionRow[]>([]);
+
+  const tickTargets = useMemo(() => {
+    const seen = new Map<string, TickTarget>();
+    for (const target of warmTickTargets) {
+      const key = tickKey(target.accountId, target.symbol);
+      if (!seen.has(key)) seen.set(key, target);
+    }
+    for (const row of positions) {
+      const key = tickKey(row.accountId, row.symbol);
+      if (!seen.has(key)) seen.set(key, { accountId: row.accountId, symbol: row.symbol });
+    }
+    return [...seen.values()].slice(0, MAX_TICK_STREAMS);
+  }, [positions, warmTickTargets]);
+  const allTargetsFit = useMemo(() => {
+    const unique = new Set(positions.map((row) => tickKey(row.accountId, row.symbol)));
+    return unique.size <= MAX_TICK_STREAMS;
+  }, [positions]);
+
+  const ticks = useLiveTicks(poll ? token : null, tickTargets);
+
+  useEffect(() => {
+    ticksRef.current = ticks;
+    const streamOk =
+      allTargetsFit
+      && tickTargets.length > 0
+      && tickTargets.every((target) => {
+        const tick = ticks[tickKey(target.accountId, target.symbol)];
+        return tick?.source === 'stream' && Date.now() - tick.receivedAt < TICK_STREAM_LIVE_MS;
+      });
+    setTickLive(streamOk);
+  }, [ticks, tickTargets, allTargetsFit]);
+
+  const applyTicksToRows = useCallback((base: OpenPositionRow[]): OpenPositionRow[] => {
+    const liveTicks = ticksRef.current;
+    return base.map((row) => {
+      const tick = liveTicks[tickKey(row.accountId, row.symbol)];
+      if (!tick || Date.now() - tick.receivedAt >= TICK_ESTIMATE_MAX_AGE_MS) return row;
+      const anchor = anchorsRef.current.get(rowKey(row));
+      const currentPrice = row.side === 'BUY' ? tick.bid : tick.ask;
+      if (!anchor) {
+        return { ...row, currentPrice, priceSource: tick.source };
+      }
+      return {
+        ...row,
+        profit: estimatePositionProfit(row, anchor, tick),
+        currentPrice,
+        priceSource: tick.source,
+      };
+    });
+  }, []);
+
+  const [tickFrame, setTickFrame] = useState(0);
+  useEffect(() => {
+    if (!poll || tickTargets.length === 0) return;
+    const id = setInterval(() => setTickFrame((n) => n + 1), TICK_UI_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [poll, tickTargets.length]);
+
+  const pricedPositions = useMemo(
+    () => applyTicksToRows(positions),
+    [positions, ticks, tickFrame, applyTicksToRows],
+  );
+
+  const displaySummary = useMemo(() => {
+    if (!summary) return null;
+    const floatSum = pricedPositions.reduce((sum, row) => sum + (row.profit ?? 0), 0);
+    return { ...summary, totalFloatingProfit: floatSum, totalPositions: pricedPositions.length };
+  }, [summary, pricedPositions]);
 
   const load = useCallback(
     async (opts?: { background?: boolean; userPull?: boolean }) => {
@@ -75,22 +162,32 @@ export function useOpenPositions(token: string | null, poll: boolean, pollMs = P
           skipLoader: background,
         });
         const next = data.positions ?? [];
-        setPositions((prev) => {
-          const moved = new Set<string>();
-          const prevMap = new Map(prev.map((r) => [rowKey(r), r]));
-          for (const row of next) {
-            const key = rowKey(row);
-            const old = prevMap.get(key);
-            if (old && (old.profit ?? 0) !== (row.profit ?? 0)) moved.add(key);
-          }
+        const moved = new Set<string>();
+        const prevMap = new Map(brokerRowsRef.current.map((r) => [rowKey(r), r]));
+        for (const row of next) {
+          const key = rowKey(row);
+          const old = prevMap.get(key);
+          if (old && (old.profit ?? 0) !== (row.profit ?? 0)) moved.add(key);
+        }
+        if (moved.size > 0) {
           setMovedKeys(moved);
-          if (moved.size > 0) {
-            setTimeout(() => setMovedKeys(new Set()), 1800);
-          }
-          if (next.length > 0) hadRows.current = true;
-          return next;
-        });
+          setTimeout(() => setMovedKeys(new Set()), 1800);
+        }
+        for (const row of next) {
+          const tick = ticksRef.current[tickKey(row.accountId, row.symbol)];
+          const mark =
+            tick && Date.now() - tick.receivedAt < TICK_ESTIMATE_MAX_AGE_MS
+              ? row.side === 'BUY'
+                ? tick.bid
+                : tick.ask
+              : row.priceOpen;
+          anchorsRef.current.set(rowKey(row), { mark, profit: row.profit ?? 0 });
+        }
+        if (next.length > 0) hadRows.current = true;
+        brokerRowsRef.current = next;
+        setPositions(next);
         setSummary(data.summary ?? null);
+        setUpdatedAt(new Date());
       } catch (e) {
         if (!background) {
           setError(e instanceof Error ? e.message : 'Could not load positions');
@@ -115,12 +212,14 @@ export function useOpenPositions(token: string | null, poll: boolean, pollMs = P
   }, [token, poll, pollMs, load]);
 
   return {
-    positions,
-    summary,
+    positions: pricedPositions,
+    summary: displaySummary,
     loading,
     refreshing,
     error,
     movedKeys,
+    tickLive,
+    updatedAt,
     reload: (background = false) => load({ background, userPull: !background }),
   };
 }
@@ -186,6 +285,11 @@ export function PositionsList({
               <Text style={styles.detail}>
                 #{row.ticket} · {row.volume} lots @ {formatPrice(row.priceOpen)}
               </Text>
+              {row.currentPrice !== undefined ? (
+                <Text style={styles.detail}>
+                  {row.priceSource === 'stream' ? 'Live' : 'Fallback'} price {formatPrice(row.currentPrice)}
+                </Text>
+              ) : null}
               {(row.stopLoss !== undefined && row.stopLoss > 0) || (row.takeProfit !== undefined && row.takeProfit > 0) ? (
                 <Text style={styles.slTp}>
                   SL {row.stopLoss ? formatPrice(row.stopLoss) : '—'} · TP {row.takeProfit ? formatPrice(row.takeProfit) : '—'}

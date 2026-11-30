@@ -27,10 +27,15 @@ export default function DashboardScreen() {
   const [accountError, setAccountError] = useState('');
   const [selectedSummary, setSelectedSummary] = useState<{ totalBalance?: number; totalEquity?: number; currency?: string } | null>(null);
   const connectedAccounts = useMemo(() => accounts.filter((account) => account.connectionStatus === 'CONNECTED'), [accounts]);
-  const { positions, summary, loading, refreshing, error, reload } = useOpenPositions(
+  const warmTickTargets = useMemo(
+    () => connectedAccounts.map((account) => ({ accountId: account.id, symbol: 'XAUUSD' })),
+    [connectedAccounts],
+  );
+  const { positions, summary, loading, refreshing, error, tickLive, reload } = useOpenPositions(
     token,
     connectedAccounts.length > 0,
     POSITIONS_POLL_MS,
+    warmTickTargets,
   );
 
   const loadAccounts = useCallback(async () => {
@@ -79,7 +84,11 @@ export default function DashboardScreen() {
       <View>
         <Eyebrow>TRADING OVERVIEW</Eyebrow>
         <Title>Dashboard</Title>
-        <Hint>Account performance and open positions at a glance.</Hint>
+        <Hint>
+          {tickLive
+            ? 'Live tick P/L between broker syncs (web-style hybrid).'
+            : 'Account performance and open positions at a glance.'}
+        </Hint>
       </View>
 
       <Card>

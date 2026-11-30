@@ -36,6 +36,8 @@ Mobile apps are not limited by browser CORS; they call the API with `Authorizati
 2. **Auto trade** — per-account strategy, timeframe, run mode (MT5 / Telegram / Both), Start & Stop.
 3. **Strategy** — flap **Auto trade** vs **Telegram alerts**; start/stop Telegram per account without changing others.
 
+**Quick backtest** runs GOLD_SCALP on H4/H1 broker history with a selectable maximum stop-loss distance in price points. The structural stop may be smaller. Set auto-trade separately; backtest results do not guarantee future profit.
+
 Each account has its own `autoTradeSessions` row in the API (`ownerId` + `accountId` unique).
 
 ## MetaRPC cost hint

@@ -12,9 +12,10 @@ import { chartTimeframeForStrategy, defaultTimeframeForStrategy, strategyUsesFix
 import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { tickKey, useLiveTicks } from '@/hooks/use-live-ticks';
 
 
-const LIVE_REFRESH_MS = 30_000;
+const LIVE_REFRESH_MS = 8_000;
 
 const PUBLIC_ACCOUNT = '';
 
@@ -51,6 +52,14 @@ export default function ChartScreen() {
     () => accounts.filter((a) => (a.platform ?? 'MT5') === 'MT5' && a.connectionStatus === 'CONNECTED'),
     [accounts],
   );
+  const liveSymbol = payload?.symbol ?? 'XAUUSD';
+  const tickTargets = useMemo(
+    () => accountId && connected.some((account) => account.id === accountId)
+      ? [{ accountId, symbol: liveSymbol }] : [],
+    [accountId, connected, liveSymbol],
+  );
+  const ticks = useLiveTicks(token, tickTargets);
+  const tick = ticks[tickKey(accountId, liveSymbol)];
 
   useEffect(() => {
     if (!token) return;
@@ -192,6 +201,13 @@ export default function ChartScreen() {
       </Card>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      {tick ? (
+        <Card>
+          <Text style={styles.kpiLabel}>{tick.source === 'stream' ? 'Live' : 'Fallback'} price · {liveSymbol}</Text>
+          <Text style={styles.meta}>Bid {tick.bid.toFixed(2)} · Ask {tick.ask.toFixed(2)}</Text>
+        </Card>
+      ) : null}
 
       {last && (
         <Card>

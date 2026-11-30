@@ -118,12 +118,17 @@ export default function ManualTradeScreen() {
 
   const targetIdSet = useMemo(() => new Set(targetIds), [targetIds]);
 
+  const warmTickTargets = useMemo(
+    () => connectedMt5.map((account) => ({ accountId: account.id, symbol: symbol.trim() || 'XAUUSD' })),
+    [connectedMt5, symbol],
+  );
+
   const {
     positions: allPositions,
     summary: positionsSummary,
     loading: positionsLoading,
     reload: reloadPositions,
-  } = useOpenPositions(token, connectedMt5.length > 0, POSITIONS_POLL_MS);
+  } = useOpenPositions(token, connectedMt5.length > 0, POSITIONS_POLL_MS, warmTickTargets);
 
   const visiblePositions = useMemo(
     () => allPositions.filter((p) => targetIdSet.has(p.accountId)),

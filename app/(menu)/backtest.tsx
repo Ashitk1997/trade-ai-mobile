@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -13,15 +13,11 @@ import { useAppTheme } from '@/context/AppThemeContext';
 type BrokerAccount = { id: string; brokerName: string; connectionStatus: string };
 
 type BacktestSummary = {
-  summary?: {
-    totalTrades?: number;
-    wins?: number;
-    losses?: number;
-    winRate?: number;
-    netPoints?: number;
-    netUsd?: number;
-  };
-  message?: string;
+  totalTrades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  netPoints: number;
 };
 
 export default function BacktestScreen() {
@@ -31,6 +27,21 @@ export default function BacktestScreen() {
   const { token } = useAuth();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [accountId, setAccountId] = useState('');
+  const [stopLoss, setStopLoss] = useState('10');
+  const [lots, setLots] = useState('0.01');
+  const [protectionMode, setProtectionMode] = useState<'OFF' | 'AUTO' | 'TELEGRAM'>('OFF');
+  const [minRiskPct, setMinRiskPct] = useState('50');
+  const [minPeakPoints, setMinPeakPoints] = useState('0');
+  const [retracePct, setRetracePct] = useState('50');
+  const [bookPct, setBookPct] = useState('50');
+  const [fullCloseRetracePct, setFullCloseRetracePct] = useState('40');
+  const [reEntryEnabled, setReEntryEnabled] = useState(true);
+  const [reEntrySlPoints, setReEntrySlPoints] = useState('5');
+  const [maxCycles, setMaxCycles] = useState('0');
+  const [resultLots, setResultLots] = useState(0.01);
+  const [resultProtection, setResultProtection] = useState<'OFF' | 'AUTO' | 'TELEGRAM'>('OFF');
+  const [resultProtectionDetails, setResultProtectionDetails] = useState('');
+  const [resultStopLoss, setResultStopLoss] = useState<number | null>(null);
   const [result, setResult] = useState<BacktestSummary | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,6 +62,33 @@ export default function BacktestScreen() {
       setError('Connect a broker account on web or mobile first.');
       return;
     }
+    const stopLossNum = Number(stopLoss);
+    if (!stopLoss.trim() || !Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000) {
+      setError('Stop loss must be between 0.1 and 5000 price points.');
+      return;
+    }
+    const lotsNum = Number(lots);
+    if (!lots.trim() || !Number.isFinite(lotsNum) || lotsNum < 0.01 || lotsNum > 100 || Math.abs(lotsNum * 100 - Math.round(lotsNum * 100)) > 1e-8) {
+      setError('Lots must be between 0.01 and 100 in 0.01 increments.');
+      return;
+    }
+    const inRange = (value: string, min: number, max: number, integer = false) => {
+      const number = Number(value);
+      return value.trim() !== '' && Number.isFinite(number) && number >= min && number <= max && (!integer || Number.isInteger(number));
+    };
+    if (protectionMode !== 'OFF' && (
+      !inRange(retracePct, 1, 99, true) ||
+      !inRange(bookPct, 1, protectionMode === 'AUTO' ? 99 : 100, true) ||
+      (protectionMode === 'AUTO' && !inRange(minRiskPct, 1, 99, true)) ||
+      (protectionMode === 'TELEGRAM' && (
+        !inRange(minPeakPoints, 0, 5000) || !inRange(fullCloseRetracePct, 0, 99, true) ||
+        (Number(fullCloseRetracePct) > 0 && Number(fullCloseRetracePct) <= Number(retracePct)) ||
+        (reEntryEnabled && (!inRange(reEntrySlPoints, 0.01, 5000) || !inRange(maxCycles, 0, 100, true)))
+      ))
+    )) {
+      setError('Check protection values. Full close retrace must exceed first retrace or be 0.');
+      return;
+    }
     setBusy(true);
     setError('');
     setResult(null);
@@ -62,24 +100,44 @@ export default function BacktestScreen() {
           accountId,
           strategyId: 'GOLD_SCALP',
           symbol: 'XAUUSD',
-          timeframe: 5,
-          params: {},
+          timeframe: 16388,
+          params: { stopLossPoints: stopLossNum },
+          lots: lotsNum,
+          ...(protectionMode === 'OFF' ? {} : {
+            profitProtection: {
+              mode: protectionMode,
+              minRiskPct: protectionMode === 'AUTO' ? Number(minRiskPct) : 50,
+              minPeakPoints: protectionMode === 'TELEGRAM' ? Number(minPeakPoints) : 0,
+              retracePct: Number(retracePct),
+              bookPct: Number(bookPct),
+              fullCloseRetracePct: protectionMode === 'TELEGRAM' ? Number(fullCloseRetracePct) : 0,
+              reEntryEnabled: protectionMode === 'TELEGRAM' && reEntryEnabled,
+              reEntrySlPoints: protectionMode === 'TELEGRAM' && reEntryEnabled ? Number(reEntrySlPoints) : 5,
+              reEntryUseLastBookVolume: true,
+              maxCycles: protectionMode === 'TELEGRAM' && reEntryEnabled ? Number(maxCycles) : 0,
+            },
+          }),
           maxBars: 400,
         }),
       });
       setResult(payload);
+      setResultStopLoss(stopLossNum);
+      setResultLots(lotsNum);
+      setResultProtection(protectionMode);
+      setResultProtectionDetails(protectionMode === 'OFF' ? '' :
+        `${protectionMode === 'AUTO' ? `Min peak ${minRiskPct}% risk` : `Min peak ${minPeakPoints} points`} · Retrace ${retracePct}% · Close ${bookPct}%${protectionMode === 'TELEGRAM' ? ` · Full close ${fullCloseRetracePct}% · Re-entry ${reEntryEnabled ? `on, SL ${reEntrySlPoints}, cycles ${maxCycles === '0' ? 'unlimited' : maxCycles}` : 'off'}` : ''}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Backtest failed.');
     } finally {
       setBusy(false);
     }
-  }, [accountId, token]);
+  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles]);
 
   return (
     <Screen scroll>
       <Eyebrow>TRADE NEXUS AI</Eyebrow>
       <Title>Quick backtest</Title>
-      <Hint>GOLD_SCALP · XAUUSD M5 · same API as web Backtest (lite summary).</Hint>
+      <Hint>GOLD_SCALP · XAUUSD H4/H1 · quick backtest on the connected broker's history.</Hint>
 
       <Card>
         <Text style={styles.label}>Broker account</Text>
@@ -95,17 +153,76 @@ export default function BacktestScreen() {
             ))}
           </Picker>
         </View>
+        <Text style={styles.label}>Max stop loss (price points)</Text>
+        <TextInput
+          value={stopLoss}
+          onChangeText={setStopLoss}
+          keyboardType="decimal-pad"
+          accessibilityLabel="Maximum stop loss in price points"
+          style={styles.input}
+        />
+        <Text style={styles.label}>XAUUSD: 10 points = $10.00 price distance. Structural SL may be smaller. Backtest only; set auto-trade separately. Past results do not guarantee profit.</Text>
+        <Text style={styles.label}>Backtest: 1 price point = 10 pips. USD P/L and stop-loss distance are unchanged.</Text>
+        <Text style={styles.label}>Lots</Text>
+        <TextInput value={lots} onChangeText={setLots} keyboardType="decimal-pad" style={styles.input} />
+        <Text style={styles.label}>Profit protection</Text>
+        <View style={styles.pickerWrap}>
+          <Picker selectedValue={protectionMode} onValueChange={(value) => {
+            const mode = value as 'OFF' | 'AUTO' | 'TELEGRAM';
+            setProtectionMode(mode);
+            setRetracePct(mode === 'TELEGRAM' ? '20' : '50');
+            setBookPct(mode === 'TELEGRAM' ? '100' : '50');
+          }} dropdownIconColor={colors.mint} style={styles.picker}>
+            <Picker.Item label="Off (existing backtest)" value="OFF" />
+            <Picker.Item label="Auto Trade protection" value="AUTO" />
+            <Picker.Item label="Telegram protection on strategy trades" value="TELEGRAM" />
+          </Picker>
+        </View>
+        {protectionMode !== 'OFF' ? (
+          <>
+            <Text style={styles.label}>{protectionMode === 'AUTO' ? 'Minimum peak (% of initial SL risk)' : 'Minimum peak (price points)'}</Text>
+            <TextInput value={protectionMode === 'AUTO' ? minRiskPct : minPeakPoints} onChangeText={protectionMode === 'AUTO' ? setMinRiskPct : setMinPeakPoints} keyboardType="decimal-pad" style={styles.input} />
+            <Text style={styles.label}>First retrace %</Text>
+            <TextInput value={retracePct} onChangeText={setRetracePct} keyboardType="number-pad" style={styles.input} />
+            <Text style={styles.label}>Close lots %</Text>
+            <TextInput value={bookPct} onChangeText={setBookPct} keyboardType="number-pad" style={styles.input} />
+            {protectionMode === 'TELEGRAM' ? (
+              <>
+                <Text style={styles.label}>Full close retrace % (0 = off)</Text>
+                <TextInput value={fullCloseRetracePct} onChangeText={setFullCloseRetracePct} keyboardType="number-pad" style={styles.input} />
+                <Text style={styles.label}>Re-entry</Text>
+                <Switch value={reEntryEnabled} onValueChange={setReEntryEnabled} />
+                {reEntryEnabled ? (
+                  <>
+                    <Text style={styles.label}>Re-entry SL (price points)</Text>
+                    <TextInput value={reEntrySlPoints} onChangeText={setReEntrySlPoints} keyboardType="decimal-pad" style={styles.input} />
+                    <Text style={styles.label}>Max re-entry cycles (0 = unlimited)</Text>
+                    <TextInput value={maxCycles} onChangeText={setMaxCycles} keyboardType="number-pad" style={styles.input} />
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            <Text style={styles.label}>XAUUSD P/L assumes 100 oz per lot. Strategy trades only; adverse wick first, TP3 and SL. Partial lots use the live 1–99% and 0.01-lot rounding rule, even for 100%; too-small partials close fully. Telegram re-entry uses last booked lots before TP3 or original SL. Auto Trade re-entry and opposite-signal exits are not simulated. Open trades and their partial closes are excluded. This is not live execution.</Text>
+          </>
+        ) : null}
         <PrimaryButton label={busy ? 'Running…' : 'Run backtest'} onPress={() => void run()} disabled={busy} loading={busy} />
       </Card>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {result?.summary && (
+      {result && (
         <Card>
-          <Text style={styles.stat}>Trades: {result.summary.totalTrades ?? 0}</Text>
-          <Text style={styles.stat}>Win rate: {((result.summary.winRate ?? 0) * 100).toFixed(1)}%</Text>
-          <Text style={styles.stat}>Net points: {result.summary.netPoints?.toFixed(1) ?? '0'}</Text>
-          <Text style={styles.stat}>Net USD (0.01 lot): ${result.summary.netUsd?.toFixed(2) ?? '0.00'}</Text>
+          <Text style={styles.stat}>Max SL tested: {resultStopLoss} price points</Text>
+          <Text style={styles.stat}>Protection: {resultProtection === 'OFF' ? 'Off' : resultProtection}</Text>
+          {resultProtectionDetails ? <Text style={styles.stat}>{resultProtectionDetails}</Text> : null}
+          <Text style={styles.stat}>Trades: {result.totalTrades}</Text>
+          <Text style={styles.stat}>Wins / losses: {result.wins} / {result.losses}</Text>
+          <Text style={styles.stat}>Win rate: {result.winRate.toFixed(1)}%</Text>
+          <Text style={styles.stat}>Net points: {result.netPoints.toFixed(1)}</Text>
+          <Text style={styles.stat}>Net pips: {(result.netPoints * 10).toFixed(2)}</Text>
+          {resultProtection !== 'OFF' ? (
+            <Text style={styles.stat}>Estimated closed P/L: ${(result.netPoints * resultLots * 100).toFixed(2)} (no spread, commission or slippage)</Text>
+          ) : null}
         </Card>
       )}
     </Screen>
@@ -117,6 +234,7 @@ function createStyles(theme: ThemeColors) {
   label: { color: theme.muted, fontSize: 12, marginBottom: 6 },
   pickerWrap: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, marginBottom: 12 },
   picker: { color: theme.text },
+  input: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, color: theme.text, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
   stat: { color: theme.text, fontSize: 13, marginBottom: 6 },
   error: { color: theme.red, marginTop: 10 },
   });
