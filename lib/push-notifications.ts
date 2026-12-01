@@ -1,38 +1,54 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { apiFetch } from '@/lib/api';
 import { channelIdForProfile, ensureAndroidNotificationChannels } from '@/lib/notification-sounds';
+import { notificationsNativeAvailable } from '@/lib/notifications-native';
 import {
   textFromPushNotification,
   ttsFromPushNotification,
 } from '@/lib/push-notification-text';
 import { speakPushNotification } from '@/lib/notification-voice';
 
-Notifications.setNotificationHandler({
-  handleNotification: async (notification) => {
-    const { title, body } = textFromPushNotification(notification);
-    speakPushNotification(title, body, ttsFromPushNotification(notification));
+type ExpoNotifications = typeof import('expo-notifications');
 
-    const profile = notification.request.content.data?.soundProfile;
-    const channel = typeof profile === 'string' ? channelIdForProfile(profile) : undefined;
-    const common = {
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-    };
-    if (Platform.OS === 'android' && channel) {
-      return {
-        ...common,
-        priority: Notifications.AndroidNotificationPriority.HIGH,
+function loadNotifications(): ExpoNotifications | null {
+  if (!notificationsNativeAvailable()) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('expo-notifications') as ExpoNotifications;
+}
+
+let handlerConfigured = false;
+
+export function ensurePushNotificationHandler(): void {
+  if (handlerConfigured) return;
+  const Notifications = loadNotifications();
+  if (!Notifications) return;
+  handlerConfigured = true;
+  Notifications.setNotificationHandler({
+    handleNotification: async (notification) => {
+      const { title, body } = textFromPushNotification(notification);
+      speakPushNotification(title, body, ttsFromPushNotification(notification));
+
+      const profile = notification.request.content.data?.soundProfile;
+      const channel = typeof profile === 'string' ? channelIdForProfile(profile) : undefined;
+      const common = {
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
       };
-    }
-    return common;
-  },
-});
+      if (Platform.OS === 'android' && channel) {
+        return {
+          ...common,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+        };
+      }
+      return common;
+    },
+  });
+}
 
 export type PushRegisterResult = { ok: true } | { ok: false; message: string };
 
@@ -46,6 +62,16 @@ export async function registerFcmPushToken(authToken: string | null): Promise<Pu
       message: 'Expo Go does not support FCM. Install the APK (npm run apk:local) and test push there.',
     };
   }
+  if (!notificationsNativeAvailable()) {
+    return { ok: false, message: 'Push notifications are not available in this build.' };
+  }
+  const Notifications = loadNotifications();
+  if (!Notifications) {
+    return { ok: false, message: 'Push notifications are not available in this build.' };
+  }
+
+  ensurePushNotificationHandler();
+
   if (!Device.isDevice) {
     return { ok: false, message: 'Push works on a physical phone, not the emulator.' };
   }

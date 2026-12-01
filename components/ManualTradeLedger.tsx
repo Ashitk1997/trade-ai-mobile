@@ -3,12 +3,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ModifyOrderRow } from '@/components/ModifyOrderModal';
 import { OpenPositionRow, PositionsList } from '@/components/open-positions';
+import { PendingOrdersList } from '@/components/pending-orders-list';
 import { Card, PrimaryButton } from '@/components/ui';
-import { brokerAccountTitle } from '@/lib/broker-account-label';
 import { shortAccountId } from '@/lib/account-id';
-import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
-import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 
@@ -50,10 +48,12 @@ export function ManualTradeLedger({
   modifyMsg,
   onModifyOpen,
   onModifyPending,
+  onDeletePending,
   onClosePosition,
   onCloseAll,
   closeAllBusy,
   closingTicket,
+  deletingPendingTicket,
 }: {
   openRows: OpenPositionRow[];
   pendingRows: ModifyOrderRow[];
@@ -65,10 +65,12 @@ export function ManualTradeLedger({
   modifyMsg?: string;
   onModifyOpen: (row: OpenPositionRow) => void;
   onModifyPending: (row: ModifyOrderRow) => void;
+  onDeletePending: (row: ModifyOrderRow) => void;
   onClosePosition: (row: OpenPositionRow) => void;
   onCloseAll: () => void;
   closeAllBusy: boolean;
   closingTicket: number | null;
+  deletingPendingTicket?: number | null;
 }) {
   const styles = useThemedStyles(createStyles);
   const [tab, setTab] = useState<LedgerTab>('open');
@@ -134,26 +136,13 @@ export function ManualTradeLedger({
           {pendingRows.length === 0 ? (
             <Text style={styles.empty}>No limit/stop orders on broker.</Text>
           ) : (
-            pendingRows.map((row) => (
-              <View key={`${row.accountId}-${row.ticket}`} style={styles.orderCard}>
-                <View style={styles.orderMain}>
-                  <Text style={styles.orderTitle}>
-                    {row.symbol} <Text style={row.side === 'BUY' ? styles.buy : styles.sell}>{row.side}</Text>
-                  </Text>
-                  <Text style={styles.orderMeta}>{brokerAccountTitle(row)}</Text>
-                  <Text style={styles.orderDetail}>
-                    #{row.ticket} · {row.volume} lots @ {formatPrice(row.priceOpen)}
-                  </Text>
-                  <Text style={styles.orderSlTp}>
-                    SL {row.stopLoss ? formatPrice(row.stopLoss) : '—'} · TP {row.takeProfit ? formatPrice(row.takeProfit) : '—'}
-                    {row.orderType ? ` · ${row.orderType}` : ''}
-                  </Text>
-                </View>
-                <Pressable style={styles.modifyBtn} onPress={() => onModifyPending({ ...row, pending: true })}>
-                  <Text style={styles.modifyBtnText}>Modify</Text>
-                </Pressable>
-              </View>
-            ))
+            <PendingOrdersList
+              rows={pendingRows}
+              showAccount
+              deletingTicket={deletingPendingTicket}
+              onModify={onModifyPending}
+              onDelete={onDeletePending}
+            />
           )}
         </View>
       ) : null}
@@ -223,30 +212,8 @@ function createStyles(theme: ThemeColors) {
   tabLabelActive: { color: theme.mint },
   panel: { marginTop: 10 },
   empty: { color: theme.quiet, fontSize: 12, lineHeight: 18, paddingVertical: 8 },
-  orderCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: theme.line,
-    paddingTop: 10,
-    marginTop: 8,
-  },
-  orderMain: { flex: 1 },
-  orderTitle: { color: theme.text, fontSize: 14, fontWeight: '700' },
-  orderMeta: { color: theme.quiet, fontSize: 10, marginTop: 2, textTransform: 'uppercase', fontWeight: '600' },
-  orderDetail: { color: theme.muted, fontSize: 11, marginTop: 4 },
-  orderSlTp: { color: theme.quiet, fontSize: 10, marginTop: 2 },
   buy: { color: theme.mint },
   sell: { color: theme.red },
-  modifyBtn: {
-    ...buttonLayout.small,
-    borderWidth: 1,
-    borderColor: '#2f4a3d',
-    backgroundColor: '#1a2420',
-    marginTop: 2,
-  },
-  modifyBtnText: buttonLabelText('small', theme.mint),
   pnlBlock: {
     borderWidth: 1,
     borderColor: theme.line,

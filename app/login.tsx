@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Constants from 'expo-constants';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -35,7 +36,10 @@ export default function LoginScreen() {
     <Screen scroll safeAreaTop>
       <Eyebrow>TRADE NEXUS AI</Eyebrow>
       <Title>Sign in</Title>
-      {/* <Hint>{`Same account as the web app. API: ${getApiBaseUrl()}`}</Hint> */}
+      <Hint>
+        Same account as web. API: {getApiBaseUrl()}
+        {Constants.appOwnership !== 'expo' ? ' · baked into this APK at build time' : ''}
+      </Hint>
 
       <Card>
         <View style={styles.field}>

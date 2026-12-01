@@ -48,8 +48,8 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   } catch {
     throw new ApiError(
       /localhost|127\.0\.0\.1/i.test(base)
-        ? 'Cannot reach API. On a real phone, set EXPO_PUBLIC_API_URL in .env to your PC Wi-Fi IP (not localhost), restart Expo (npm start).'
-        : `Cannot reach API at ${base}. Check Wi-Fi, firewall (port 4000), and trade-ai-api is running.`,
+        ? 'Cannot reach API. APK/phone cannot use localhost — set EXPO_PUBLIC_API_URL in .env to your live API URL, then npm run apk:release again.'
+        : `Cannot reach API at ${base}. If Expo Go works but APK does not, rebuild APK after updating .env (tunnel URLs expire).`,
       0,
     );
   } finally {

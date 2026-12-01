@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+
+import { notificationsNativeAvailable } from '@/lib/notifications-native';
 
 function isExpoGo(): boolean {
   return Constants.appOwnership === 'expo';
@@ -34,8 +35,10 @@ const CHANNEL_LABELS: Record<PushSoundProfile, string> = {
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  // Expo Go has no custom bundled sounds — custom channels throw NPE on Android.
-  if (isExpoGo()) return;
+  if (isExpoGo() || !notificationsNativeAvailable()) return;
+
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Notifications = require('expo-notifications') as typeof import('expo-notifications');
 
   const profiles = Object.keys(SOUND_FILES) as PushSoundProfile[];
   for (const profile of profiles) {

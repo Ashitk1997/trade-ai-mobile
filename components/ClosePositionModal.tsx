@@ -38,7 +38,9 @@ export function ClosePositionModal({
           <Text style={styles.meta}>
             #{row.ticket} {row.symbol} {row.side} · open {row.volume} lots
           </Text>
-          <Text style={styles.label}>Lots to close (full = {row.volume})</Text>
+          <Text style={styles.label}>
+            Lots to close (max {row.volume}) · use 25/50% or type lots; empty/Full = close all
+          </Text>
           <TextInput
             style={styles.input}
             value={lots}
@@ -69,7 +71,15 @@ export function ClosePositionModal({
           <View style={styles.actions}>
             <PrimaryButton label="Cancel" variant="ghost" onPress={onClose} disabled={busy} fill />
             <PrimaryButton
-              label={busy ? 'Closing…' : parsed === 0 ? 'Close full' : 'Close partial'}
+              label={
+                busy
+                  ? 'Closing…'
+                  : parsed === null
+                    ? 'Close at market'
+                    : parsed === 0
+                      ? 'Close full'
+                      : `Close ${parsed} lots`
+              }
               variant="danger"
               onPress={() => {
                 if (parsed === null) return;

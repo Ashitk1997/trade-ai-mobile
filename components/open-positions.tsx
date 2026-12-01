@@ -9,14 +9,17 @@ import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
+import EventSource from 'react-native-sse';
+
+import { getApiBaseUrl } from '@/lib/config';
 import { estimatePositionProfit, type ProfitAnchor } from '@/lib/position-profit-estimate';
 import {
   TICK_ESTIMATE_MAX_AGE_MS,
   TICK_STREAM_LIVE_MS,
-  TICK_UI_REFRESH_MS,
+  TICK_UI_THROTTLE_MS,
 } from '@/lib/live-tick-timing';
 import { MAX_TICK_STREAMS, POSITIONS_POLL_MS } from '@/lib/positions-poll';
-import { tickKey, type TickTarget, useLiveTicks } from '@/hooks/use-live-ticks';
+import type { TickTarget } from '@/hooks/use-live-ticks';
 
 export type OpenPositionRow = {
   accountId: string;
@@ -58,6 +61,10 @@ function rowKey(row: OpenPositionRow) {
   return `${row.accountId}:${row.ticket}`;
 }
 
+function streamKey(accountId: string, symbol: string) {
+  return `${accountId}::${symbol.trim()}`;
+}
+
 export function useOpenPositions(
   token: string | null,
   poll: boolean,
@@ -75,44 +82,33 @@ export function useOpenPositions(
   const [movedKeys, setMovedKeys] = useState<Set<string>>(new Set());
   const hadRows = useRef(false);
   const anchorsRef = useRef<Map<string, ProfitAnchor>>(new Map());
-  const ticksRef = useRef<Record<string, { bid: number; ask: number; source: 'stream' | 'poll'; receivedAt: number }>>({});
+  const lastTickRef = useRef<Map<string, { bid: number; ask: number; source: 'stream' | 'poll'; receivedAt: number }>>(new Map());
   const brokerRowsRef = useRef<OpenPositionRow[]>([]);
+  const [tickRevision, setTickRevision] = useState(0);
 
-  const tickTargets = useMemo(() => {
-    const seen = new Map<string, TickTarget>();
-    for (const target of warmTickTargets) {
-      const key = tickKey(target.accountId, target.symbol);
-      if (!seen.has(key)) seen.set(key, target);
-    }
+  const streamTargets = useMemo(() => {
+    const keys = new Map<string, TickTarget>();
     for (const row of positions) {
-      const key = tickKey(row.accountId, row.symbol);
-      if (!seen.has(key)) seen.set(key, { accountId: row.accountId, symbol: row.symbol });
+      const k = streamKey(row.accountId, row.symbol);
+      if (!keys.has(k)) keys.set(k, { accountId: row.accountId, symbol: row.symbol.trim() });
     }
-    return [...seen.values()].slice(0, MAX_TICK_STREAMS);
+    if (keys.size === 0) {
+      for (const target of warmTickTargets) {
+        const k = streamKey(target.accountId, target.symbol);
+        if (!keys.has(k)) keys.set(k, target);
+      }
+    }
+    return [...keys.values()].slice(0, MAX_TICK_STREAMS);
   }, [positions, warmTickTargets]);
+
   const allTargetsFit = useMemo(() => {
-    const unique = new Set(positions.map((row) => tickKey(row.accountId, row.symbol)));
+    const unique = new Set(positions.map((row) => streamKey(row.accountId, row.symbol)));
     return unique.size <= MAX_TICK_STREAMS;
   }, [positions]);
 
-  const ticks = useLiveTicks(poll ? token : null, tickTargets);
-
-  useEffect(() => {
-    ticksRef.current = ticks;
-    const streamOk =
-      allTargetsFit
-      && tickTargets.length > 0
-      && tickTargets.every((target) => {
-        const tick = ticks[tickKey(target.accountId, target.symbol)];
-        return tick?.source === 'stream' && Date.now() - tick.receivedAt < TICK_STREAM_LIVE_MS;
-      });
-    setTickLive(streamOk);
-  }, [ticks, tickTargets, allTargetsFit]);
-
   const applyTicksToRows = useCallback((base: OpenPositionRow[]): OpenPositionRow[] => {
-    const liveTicks = ticksRef.current;
     return base.map((row) => {
-      const tick = liveTicks[tickKey(row.accountId, row.symbol)];
+      const tick = lastTickRef.current.get(streamKey(row.accountId, row.symbol));
       if (!tick || Date.now() - tick.receivedAt >= TICK_ESTIMATE_MAX_AGE_MS) return row;
       const anchor = anchorsRef.current.get(rowKey(row));
       const currentPrice = row.side === 'BUY' ? tick.bid : tick.ask;
@@ -128,17 +124,117 @@ export function useOpenPositions(
     });
   }, []);
 
-  const [tickFrame, setTickFrame] = useState(0);
-  useEffect(() => {
-    if (!poll || tickTargets.length === 0) return;
-    const id = setInterval(() => setTickFrame((n) => n + 1), TICK_UI_REFRESH_MS);
-    return () => clearInterval(id);
-  }, [poll, tickTargets.length]);
-
   const pricedPositions = useMemo(
     () => applyTicksToRows(positions),
-    [positions, ticks, tickFrame, applyTicksToRows],
+    [positions, tickRevision, applyTicksToRows],
   );
+
+  useEffect(() => {
+    if (!poll || !token || streamTargets.length === 0) {
+      setTickLive(false);
+      return;
+    }
+
+    setTickLive(false);
+    const sources = new Map<string, EventSource>();
+    const streamTicks = new Map<string, number>();
+    let uiTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const updateStreamStatus = () => {
+      setTickLive(
+        allTargetsFit
+        && streamTicks.size === streamTargets.length
+        && [...streamTicks.values()].every((time) => Date.now() - time < TICK_STREAM_LIVE_MS),
+      );
+    };
+
+    const scheduleFlush = () => {
+      if (uiTimer) return;
+      uiTimer = setTimeout(() => {
+        uiTimer = undefined;
+        setTickRevision((n) => n + 1);
+        setUpdatedAt(new Date());
+        const next = applyTicksToRows(brokerRowsRef.current);
+        const floatSum = next.reduce((s, r) => s + (r.profit ?? 0), 0);
+        setSummary((prev) => (prev
+          ? { ...prev, totalFloatingProfit: floatSum, totalPositions: next.length }
+          : prev));
+      }, TICK_UI_THROTTLE_MS);
+    };
+
+    const statusTimer = setInterval(() => {
+      let expired = false;
+      for (const [key, tick] of lastTickRef.current) {
+        if (Date.now() - tick.receivedAt >= TICK_ESTIMATE_MAX_AGE_MS) {
+          lastTickRef.current.delete(key);
+          expired = true;
+        }
+      }
+      if (expired) scheduleFlush();
+      updateStreamStatus();
+    }, 1_000);
+
+    for (const target of streamTargets) {
+      const key = streamKey(target.accountId, target.symbol);
+      const query = `accountId=${encodeURIComponent(target.accountId)}&symbol=${encodeURIComponent(target.symbol)}`;
+      const source = new EventSource(`${getApiBaseUrl()}/strategies/tick-stream?${query}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        pollingInterval: 0,
+      });
+      sources.set(key, source);
+
+      source.addEventListener('message', (event) => {
+        if (!event.data) return;
+        try {
+          const payload = JSON.parse(event.data) as {
+            type?: string;
+            bid?: number;
+            ask?: number;
+            source?: string;
+            message?: string;
+          };
+          if (payload.type === 'ready') return;
+          if (payload.type === 'error') {
+            streamTicks.delete(key);
+            lastTickRef.current.delete(key);
+            scheduleFlush();
+            updateStreamStatus();
+            return;
+          }
+          if (typeof payload.bid === 'number' && typeof payload.ask === 'number') {
+            const tickSource = payload.source === 'stream' || payload.source === 'poll'
+              ? payload.source
+              : 'poll';
+            lastTickRef.current.set(key, {
+              bid: payload.bid,
+              ask: payload.ask,
+              source: tickSource,
+              receivedAt: Date.now(),
+            });
+            if (tickSource === 'stream') streamTicks.set(key, Date.now());
+            else streamTicks.delete(key);
+            updateStreamStatus();
+            scheduleFlush();
+          }
+        } catch {
+          /* ignore */
+        }
+      });
+
+      source.addEventListener('error', () => {
+        streamTicks.delete(key);
+        lastTickRef.current.delete(key);
+        scheduleFlush();
+        updateStreamStatus();
+      });
+    }
+
+    return () => {
+      if (uiTimer) clearTimeout(uiTimer);
+      clearInterval(statusTimer);
+      for (const source of sources.values()) source.close();
+    };
+  }, [streamTargets, allTargetsFit, token, poll, applyTicksToRows]);
 
   const displaySummary = useMemo(() => {
     if (!summary) return null;
@@ -174,7 +270,7 @@ export function useOpenPositions(
           setTimeout(() => setMovedKeys(new Set()), 1800);
         }
         for (const row of next) {
-          const tick = ticksRef.current[tickKey(row.accountId, row.symbol)];
+          const tick = lastTickRef.current.get(streamKey(row.accountId, row.symbol));
           const mark =
             tick && Date.now() - tick.receivedAt < TICK_ESTIMATE_MAX_AGE_MS
               ? row.side === 'BUY'
@@ -286,8 +382,8 @@ export function PositionsList({
                 #{row.ticket} · {row.volume} lots @ {formatPrice(row.priceOpen)}
               </Text>
               {row.currentPrice !== undefined ? (
-                <Text style={styles.detail}>
-                  {row.priceSource === 'stream' ? 'Live' : 'Fallback'} price {formatPrice(row.currentPrice)}
+                <Text style={[styles.detail, row.priceSource === 'stream' && styles.livePrice]}>
+                  {row.priceSource === 'stream' ? 'Live' : 'Fallback'} {formatPrice(row.currentPrice)}
                 </Text>
               ) : null}
               {(row.stopLoss !== undefined && row.stopLoss > 0) || (row.takeProfit !== undefined && row.takeProfit > 0) ? (
@@ -387,6 +483,7 @@ function createStyles(theme: ThemeColors) {
   buy: { color: theme.mint },
   sell: { color: theme.red },
   detail: { color: theme.muted, fontSize: 11, marginTop: 2 },
+  livePrice: { color: theme.mint },
   slTp: { color: theme.quiet, fontSize: 10, marginTop: 2 },
   rowRight: { alignItems: 'flex-end', gap: 6 },
   pnl: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },

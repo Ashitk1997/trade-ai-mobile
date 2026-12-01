@@ -17,12 +17,14 @@ function parseOptional(raw: string): number | undefined {
 export function BulkModifySlModal({
   visible,
   positionCount,
+  scopeLabel,
   busy,
   onClose,
   onConfirm,
 }: {
   visible: boolean;
   positionCount: number;
+  scopeLabel?: string;
   busy: boolean;
   onClose: () => void;
   onConfirm: (stopLoss?: number, takeProfit?: number) => void;
@@ -52,7 +54,8 @@ export function BulkModifySlModal({
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <Text style={styles.title}>Set SL on all positions</Text>
           <Text style={styles.meta}>
-            Same stop loss for {positionCount} open position{positionCount === 1 ? '' : 's'}.
+            Same stop loss for {positionCount} open position{positionCount === 1 ? '' : 's'}
+            {scopeLabel ? ` on ${scopeLabel}` : ''}.
           </Text>
           <Text style={styles.label}>Stop loss</Text>
           <TextInput

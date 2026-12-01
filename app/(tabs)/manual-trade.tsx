@@ -3,10 +3,13 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { Picker } from '@react-native-picker/picker';
 
 import { ClosePositionModal } from '@/components/ClosePositionModal';
+import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { ModifyOrderModal, type ModifyOrderRow } from '@/components/ModifyOrderModal';
 import { ManualTradeLedger } from '@/components/ManualTradeLedger';
 import { OpenPositionRow, useOpenPositions } from '@/components/open-positions';
+import { ProfitProtectPicker } from '@/components/ProfitProtectPicker';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
+import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -143,6 +146,10 @@ export default function ManualTradeScreen() {
   const [modifyDraft, setModifyDraft] = useState<ModifyOrderRow | null>(null);
   const [modifyBusy, setModifyBusy] = useState(false);
   const [modifyMsg, setModifyMsg] = useState('');
+  const [deletingPendingTicket, setDeletingPendingTicket] = useState<number | null>(null);
+  const [pendingDeleteTarget, setPendingDeleteTarget] = useState<ModifyOrderRow | null>(null);
+  const [profitProtectBusy, setProfitProtectBusy] = useState(false);
+  const [profitProtectMsg, setProfitProtectMsg] = useState('');
   const [pendingOrders, setPendingOrders] = useState<ModifyOrderRow[]>([]);
   const [tradeHistory, setTradeHistory] = useState<
     Array<{
@@ -272,7 +279,7 @@ export default function ManualTradeScreen() {
 
   function openClose(row: OpenPositionRow) {
     setCloseDraft(row);
-    setCloseLots(String(row.volume));
+    setCloseLots('');
   }
 
   async function runModify(body: { ticket: number; price?: number; stopLoss?: number; takeProfit?: number }) {
@@ -296,6 +303,28 @@ export default function ManualTradeScreen() {
     }
   }
 
+  async function applyProfitProtect(settings: ProfitProtectSettings) {
+    if (!token || targetIds.length === 0) return;
+    setProfitProtectBusy(true);
+    setProfitProtectMsg('');
+    try {
+      const payload = await apiFetch<{ updated: number }>('/brokers/accounts/manual-profit-protect/bulk', {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({ accountIds: targetIds, profitProtect: settings }),
+      });
+      setProfitProtectMsg(
+        settings.enabled
+          ? `Applied on ${payload.updated ?? targetIds.length} account(s).`
+          : `Disabled on ${payload.updated ?? targetIds.length} account(s).`,
+      );
+    } catch (e) {
+      setProfitProtectMsg(e instanceof ApiError ? e.message : 'Could not save profit protection');
+    } finally {
+      setProfitProtectBusy(false);
+    }
+  }
+
   async function runClose(volume: number) {
     if (!token || !closeDraft) return;
     const row = closeDraft;
@@ -315,6 +344,30 @@ export default function ManualTradeScreen() {
       setCloseMsg(e instanceof ApiError ? e.message : 'Close failed');
     } finally {
       setClosingTicket(null);
+    }
+  }
+
+  function confirmDeletePending(row: ModifyOrderRow) {
+    setPendingDeleteTarget(row);
+  }
+
+  async function runDeletePending(row: ModifyOrderRow) {
+    if (!token) return;
+    setDeletingPendingTicket(row.ticket);
+    setModifyMsg('');
+    try {
+      await apiFetch(`/brokers/accounts/${row.accountId}/close-position`, {
+        method: 'POST',
+        token,
+        skipLoader: true,
+        body: JSON.stringify({ ticket: row.ticket, volume: 0 }),
+      });
+      setModifyMsg(`Deleted pending #${row.ticket}.`);
+      await loadLedger();
+    } catch (e) {
+      setModifyMsg(e instanceof ApiError ? e.message : 'Could not delete order');
+    } finally {
+      setDeletingPendingTicket(null);
     }
   }
 
@@ -550,6 +603,15 @@ export default function ManualTradeScreen() {
           </Card>
 
           <Card>
+            <ProfitProtectPicker
+              selectedAccountCount={targetIds.length}
+              busy={profitProtectBusy}
+              statusMessage={profitProtectMsg}
+              onApply={applyProfitProtect}
+            />
+          </Card>
+
+          <Card>
             <Text style={styles.sectionLabel}>Order</Text>
             <Text style={styles.label}>Order type</Text>
             <View style={styles.pickerWrap}>
@@ -672,7 +734,9 @@ export default function ManualTradeScreen() {
             modifyMsg={modifyMsg}
             onModifyOpen={(row) => setModifyDraft({ ...row, pending: false })}
             onModifyPending={(row) => setModifyDraft(row)}
+            onDeletePending={confirmDeletePending}
             onClosePosition={openClose}
+            deletingPendingTicket={deletingPendingTicket}
             onCloseAll={confirmCloseAll}
             closeAllBusy={closeAllBusy}
             closingTicket={closingTicket}
@@ -696,6 +760,29 @@ export default function ManualTradeScreen() {
           if (closingTicket === null) setCloseDraft(null);
         }}
         onConfirm={(volume) => void runClose(volume)}
+      />
+      <ConfirmActionModal
+        visible={pendingDeleteTarget !== null}
+        title={
+          pendingDeleteTarget
+            ? `Cancel #${pendingDeleteTarget.ticket} ${pendingDeleteTarget.symbol}?`
+            : ''
+        }
+        message={
+          pendingDeleteTarget
+            ? `${pendingDeleteTarget.side} · ${pendingDeleteTarget.volume} lots · ${brokerAccountLabel(pendingDeleteTarget)}`
+            : ''
+        }
+        confirmLabel="Delete order"
+        cancelLabel="Keep"
+        busy={pendingDeleteTarget !== null && deletingPendingTicket === pendingDeleteTarget.ticket}
+        onClose={() => {
+          if (deletingPendingTicket === null) setPendingDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (!pendingDeleteTarget) return;
+          void runDeletePending(pendingDeleteTarget).then(() => setPendingDeleteTarget(null));
+        }}
       />
     </Screen>
   );

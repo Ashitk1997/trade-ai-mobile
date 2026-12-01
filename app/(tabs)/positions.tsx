@@ -3,7 +3,12 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BulkModifySlModal } from '@/components/BulkModifySlModal';
 import { ClosePositionModal } from '@/components/ClosePositionModal';
-import { ModifyOrderModal } from '@/components/ModifyOrderModal';
+import { ConfirmActionModal } from '@/components/ConfirmActionModal';
+import { ModifyOrderModal, type ModifyOrderRow } from '@/components/ModifyOrderModal';
+import { PendingOrdersList } from '@/components/pending-orders-list';
+import { ProfitProtectPicker } from '@/components/ProfitProtectPicker';
+import { AccountBucket, PositionsByAccount } from '@/components/positions-by-account';
+import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 import { OpenPositionRow, PositionsList, useOpenPositions } from '@/components/open-positions';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -34,10 +39,26 @@ export default function PositionsScreen() {
   const [closingTicket, setClosingTicket] = useState<number | null>(null);
   const [closeDraft, setCloseDraft] = useState<OpenPositionRow | null>(null);
   const [closeLots, setCloseLots] = useState('');
-  const [modifyDraft, setModifyDraft] = useState<OpenPositionRow | null>(null);
+  const [modifyDraft, setModifyDraft] = useState<ModifyOrderRow | null>(null);
   const [modifyBusy, setModifyBusy] = useState(false);
   const [bulkModifyOpen, setBulkModifyOpen] = useState(false);
   const [bulkModifyBusy, setBulkModifyBusy] = useState(false);
+  const [pendingOrders, setPendingOrders] = useState<ModifyOrderRow[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [deletingPendingTicket, setDeletingPendingTicket] = useState<number | null>(null);
+  const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
+  const [bulkModifyScope, setBulkModifyScope] = useState<{
+    accountIds?: string[];
+    label: string;
+    count: number;
+  } | null>(null);
+  const [profitProtectBusy, setProfitProtectBusy] = useState(false);
+  const [profitProtectMsg, setProfitProtectMsg] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { kind: 'one'; row: ModifyOrderRow }
+    | { kind: 'bulk'; accountIds?: string[]; count: number; title: string }
+    | null
+  >(null);
 
   const connected = useMemo(
     () => accounts.filter((a) => a.connectionStatus === 'CONNECTED'),
@@ -45,11 +66,11 @@ export default function PositionsScreen() {
   );
 
   const warmTickTargets = useMemo(
-  () => connected.map((account) => ({ accountId: account.id, symbol: 'XAUUSD' })),
+    () => connected.map((account) => ({ accountId: account.id, symbol: 'XAUUSD' })),
     [connected],
   );
 
-  const { positions, summary, loading, refreshing, error, movedKeys, tickLive, reload } = useOpenPositions(
+  const { positions, summary, loading, refreshing, error, movedKeys, tickLive, reload, updatedAt } = useOpenPositions(
     token,
     connected.length > 0,
     POSITIONS_POLL_MS,
@@ -71,32 +92,206 @@ export default function PositionsScreen() {
     void loadAccounts();
   }, [loadAccounts]);
 
+  const loadPendingOrders = useCallback(async () => {
+    if (!token || connected.length === 0) {
+      setPendingOrders([]);
+      return;
+    }
+    setPendingLoading(true);
+    try {
+      const data = await apiFetch<{ orders: ModifyOrderRow[] }>('/brokers/accounts/pending-orders', {
+        token,
+        skipLoader: true,
+      });
+      setPendingOrders(Array.isArray(data.orders) ? data.orders : []);
+    } catch {
+      /* keep previous list */
+    } finally {
+      setPendingLoading(false);
+    }
+  }, [token, connected.length]);
+
+  useEffect(() => {
+    void loadPendingOrders();
+    if (!token || connected.length === 0) return;
+    const timer = setInterval(() => void loadPendingOrders(), POSITIONS_POLL_MS);
+    return () => clearInterval(timer);
+  }, [token, connected.length, loadPendingOrders]);
+
   const sortedAll = useMemo(
     () => [...positions].sort((a, b) => a.ticket - b.ticket || a.accountId.localeCompare(b.accountId)),
     [positions],
   );
 
-  const perAccount = useMemo(() => {
-    const map = new Map<string, { label: string; count: number; float: number }>();
-    for (const row of positions) {
-      const prev = map.get(row.accountId) ?? {
-        label: brokerAccountLabel(row),
-        count: 0,
-        float: 0,
-      };
-      prev.count += 1;
-      prev.float += row.profit ?? 0;
-      map.set(row.accountId, prev);
-    }
+  const accountBuckets = useMemo((): AccountBucket[] => {
+    const map = new Map<string, AccountBucket>();
     for (const a of connected) {
-      if (!map.has(a.id)) {
-        map.set(a.id, { label: brokerAccountLabel(a), count: 0, float: 0 });
-      }
+      map.set(a.id, {
+        accountId: a.id,
+        label: brokerAccountLabel(a),
+        openCount: 0,
+        pendingCount: 0,
+        float: 0,
+        openRows: [],
+        pendingRows: [],
+      });
     }
-    return [...map.values()];
-  }, [positions, connected]);
+    for (const row of positions) {
+      const bucket =
+        map.get(row.accountId) ??
+        ({
+          accountId: row.accountId,
+          label: brokerAccountLabel(row),
+          openCount: 0,
+          pendingCount: 0,
+          float: 0,
+          openRows: [],
+          pendingRows: [],
+        } satisfies AccountBucket);
+      bucket.openCount += 1;
+      bucket.float += row.profit ?? 0;
+      bucket.openRows.push(row);
+      map.set(row.accountId, bucket);
+    }
+    for (const row of pendingOrders) {
+      const bucket =
+        map.get(row.accountId) ??
+        ({
+          accountId: row.accountId,
+          label: brokerAccountLabel(row),
+          openCount: 0,
+          pendingCount: 0,
+          float: 0,
+          openRows: [],
+          pendingRows: [],
+        } satisfies AccountBucket);
+      bucket.pendingCount += 1;
+      bucket.pendingRows.push(row);
+      map.set(row.accountId, bucket);
+    }
+    return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [positions, pendingOrders, connected]);
+
+  const perAccount = useMemo(
+    () =>
+      accountBuckets.map((b) => ({
+        label: b.label,
+        count: b.openCount,
+        pending: b.pendingCount,
+        float: b.float,
+      })),
+    [accountBuckets],
+  );
 
   const totalFloat = summary?.totalFloatingProfit ?? positions.reduce((s, r) => s + (r.profit ?? 0), 0);
+
+  async function runBulkClose(body: { accountIds?: string[]; volumePercent?: number }) {
+    if (!token) return;
+    if (body.accountIds?.length === 1) {
+      setBusyAccountId(body.accountIds[0]);
+    } else if (!body.accountIds) {
+      if (body.volumePercent) setBusyAccountId('__all__');
+      else setClosingTicket(-1);
+    }
+    setActionMsg('');
+    try {
+      const payload = await apiFetch<{ outcomes: { ok: boolean }[]; elapsedMs: number }>(
+        '/brokers/accounts/close-positions/bulk',
+        { method: 'POST', token, body: JSON.stringify(body) },
+      );
+      const ok = payload.outcomes.filter((o) => o.ok).length;
+      const pct = body.volumePercent ? ` · ${Math.round(body.volumePercent * 100)}% partial` : '';
+      setActionMsg(`Closed ${ok} position(s)${pct} in ${(payload.elapsedMs / 1000).toFixed(2)}s`);
+      await reload(true);
+    } catch (e) {
+      setActionMsg(e instanceof ApiError ? e.message : 'Bulk close failed');
+    } finally {
+      setClosingTicket(null);
+      setBusyAccountId(null);
+    }
+  }
+
+  function confirmPartialCloseAll(percent: number) {
+    if (positions.length === 0) return;
+    const label = `${Math.round(percent * 100)}%`;
+    Alert.alert(
+      `Partial close all (${label})`,
+      `Close ${label} of every open position on all connected accounts?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm', style: 'destructive', onPress: () => void runBulkClose({ volumePercent: percent }) },
+      ],
+    );
+  }
+
+  function confirmCloseAccount(bucket: AccountBucket) {
+    if (bucket.openCount === 0) return;
+    Alert.alert(
+      'Close account positions',
+      `Close all ${bucket.openCount} open position(s) on ${bucket.label}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Close all',
+          style: 'destructive',
+          onPress: () => void runBulkClose({ accountIds: [bucket.accountId] }),
+        },
+      ],
+    );
+  }
+
+  function confirmPartialCloseAccount(bucket: AccountBucket, percent: number) {
+    const label = `${Math.round(percent * 100)}%`;
+    Alert.alert(
+      `Partial close (${label})`,
+      `Close ${label} of each open position on ${bucket.label}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm',
+          style: 'destructive',
+          onPress: () => void runBulkClose({ accountIds: [bucket.accountId], volumePercent: percent }),
+        },
+      ],
+    );
+  }
+
+  async function runCancelPendingBulk(accountIds?: string[]) {
+    if (!token) return;
+    const single = accountIds?.length === 1 ? accountIds[0] : null;
+    setBusyAccountId(single ?? (accountIds ? null : '__pending_all__'));
+    setActionMsg('');
+    try {
+      const payload = await apiFetch<{ canceled: number; requested: number; elapsedMs: number }>(
+        '/brokers/accounts/cancel-pending/bulk',
+        {
+          method: 'POST',
+          token,
+          body: JSON.stringify(accountIds?.length ? { accountIds } : {}),
+        },
+      );
+      setActionMsg(`Deleted ${payload.canceled}/${payload.requested} pending order(s).`);
+      await loadPendingOrders();
+    } catch (e) {
+      setActionMsg(e instanceof ApiError ? e.message : 'Could not delete pending orders');
+    } finally {
+      setBusyAccountId(null);
+    }
+  }
+
+  function confirmDeleteAllPending(accountIds?: string[]) {
+    const rows = accountIds
+      ? pendingOrders.filter((o) => accountIds.includes(o.accountId))
+      : pendingOrders;
+    if (rows.length === 0) return;
+    const title = accountIds?.length === 1 ? brokerAccountLabel(rows[0]!) : 'All connected accounts';
+    setPendingConfirm({
+      kind: 'bulk',
+      accountIds,
+      count: rows.length,
+      title,
+    });
+  }
 
   function confirmCloseAll() {
     if (positions.length === 0) return;
@@ -135,7 +330,53 @@ export default function PositionsScreen() {
 
   function openClose(row: OpenPositionRow) {
     setCloseDraft(row);
-    setCloseLots(String(row.volume));
+    setCloseLots('');
+  }
+
+  async function applyProfitProtect(settings: ProfitProtectSettings) {
+    if (!token || connected.length === 0) return;
+    const accountIds = connected.map((a) => a.id);
+    setProfitProtectBusy(true);
+    setProfitProtectMsg('');
+    setActionMsg('');
+    try {
+      const payload = await apiFetch<{ updated: number }>('/brokers/accounts/manual-profit-protect/bulk', {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({ accountIds, profitProtect: settings }),
+      });
+      const msg = settings.enabled
+        ? `Profit protect on ${payload.updated ?? accountIds.length} account(s).`
+        : `Profit protect off on ${payload.updated ?? accountIds.length} account(s).`;
+      setProfitProtectMsg(msg);
+      setActionMsg(msg);
+    } catch (e) {
+      const err = e instanceof ApiError ? e.message : 'Could not save profit protection';
+      setProfitProtectMsg(err);
+      setActionMsg(err);
+    } finally {
+      setProfitProtectBusy(false);
+    }
+  }
+
+  async function runDeletePending(row: ModifyOrderRow) {
+    if (!token) return;
+    setDeletingPendingTicket(row.ticket);
+    setActionMsg('');
+    try {
+      await apiFetch(`/brokers/accounts/${row.accountId}/close-position`, {
+        method: 'POST',
+        token,
+        skipLoader: true,
+        body: JSON.stringify({ ticket: row.ticket, volume: 0 }),
+      });
+      setActionMsg(`Deleted pending #${row.ticket} (${row.symbol}).`);
+      await Promise.all([reload(true), loadPendingOrders()]);
+    } catch (e) {
+      setActionMsg(e instanceof ApiError ? e.message : 'Could not delete order');
+    } finally {
+      setDeletingPendingTicket(null);
+    }
   }
 
   async function runModify(body: { ticket: number; price?: number; stopLoss?: number; takeProfit?: number }) {
@@ -151,7 +392,7 @@ export default function PositionsScreen() {
       });
       setActionMsg(`Modified #${modifyDraft.ticket}.`);
       setModifyDraft(null);
-      await reload(true);
+      await Promise.all([reload(true), loadPendingOrders()]);
     } catch (e) {
       setActionMsg(e instanceof ApiError ? e.message : 'Modify failed');
     } finally {
@@ -164,20 +405,25 @@ export default function PositionsScreen() {
     setBulkModifyBusy(true);
     setActionMsg('');
     try {
+      const scope = bulkModifyScope;
       const payload = await apiFetch<{ outcomes: { ok: boolean }[]; requested: number; elapsedMs: number }>(
         '/brokers/accounts/modify-positions/bulk',
         {
           method: 'POST',
           token,
           body: JSON.stringify({
+            ...(scope?.accountIds?.length ? { accountIds: scope.accountIds } : {}),
             ...(stopLoss !== undefined ? { stopLoss } : {}),
             ...(takeProfit !== undefined ? { takeProfit } : {}),
           }),
         },
       );
       const ok = payload.outcomes.filter((o) => o.ok).length;
-      setActionMsg(`Updated ${ok}/${payload.requested} positions in ${(payload.elapsedMs / 1000).toFixed(2)}s`);
+      setActionMsg(
+        `Updated ${ok}/${payload.requested} on ${scope?.label ?? 'all accounts'} in ${(payload.elapsedMs / 1000).toFixed(2)}s`,
+      );
       setBulkModifyOpen(false);
+      setBulkModifyScope(null);
       await reload(true);
     } catch (e) {
       setActionMsg(e instanceof ApiError ? e.message : 'Bulk modify failed');
@@ -215,6 +461,7 @@ export default function PositionsScreen() {
       onRefresh={() => {
         void loadAccounts();
         void reload(false);
+        void loadPendingOrders();
       }}
     >
       <View>
@@ -222,9 +469,16 @@ export default function PositionsScreen() {
         <Title>All positions</Title>
         <Hint>
           {tickLive
-            ? 'Hybrid P/L: 5s MetaRPC sync + live tick estimates between refreshes (same as web).'
-            : 'Connect MT5 and open positions — live ticks fill P/L between 5s broker syncs.'}
+            ? 'Live · hybrid P/L: broker sync every 5s + tick stream between syncs (web parity).'
+            : positions.length > 0
+              ? 'Fallback · price/P/L updates ~every 3s from API poll until MetaRPC stream is live. Pull to refresh if stuck.'
+              : 'Connect MT5 and open positions — ticks fill price/P/L between 5s broker syncs.'}
         </Hint>
+        {positions.length > 0 && updatedAt ? (
+          <Text style={styles.tickStatus}>
+            {tickLive ? '● Stream live' : '○ Poll mode'} · broker sync {updatedAt.toLocaleTimeString()}
+          </Text>
+        ) : null}
       </View>
 
       <PlanUsageBanner />
@@ -238,6 +492,15 @@ export default function PositionsScreen() {
         </Card>
       ) : (
         <>
+          <Card>
+            <ProfitProtectPicker
+              selectedAccountCount={connected.length}
+              busy={profitProtectBusy}
+              statusMessage={profitProtectMsg}
+              onApply={applyProfitProtect}
+            />
+          </Card>
+
           <Card>
             <Text style={styles.stats}>
               {summary?.totalPositions ?? positions.length} open across {connected.length} account
@@ -270,16 +533,43 @@ export default function PositionsScreen() {
                   variant="mint"
                   loading={bulkModifyBusy}
                   disabled={bulkModifyBusy || closingTicket !== null || refreshing}
-                  onPress={() => setBulkModifyOpen(true)}
+                  onPress={() => {
+                    setBulkModifyScope({ label: 'all accounts', count: positions.length });
+                    setBulkModifyOpen(true);
+                  }}
                 />
                 <PrimaryButton
-                  label={closingTicket === -1 ? 'Closing all…' : `Close all (${positions.length})`}
+                  label={busyAccountId === '__all__' ? 'Partial 25%…' : 'All accounts · 25% out'}
+                  variant="ghost"
+                  disabled={closingTicket !== null || refreshing || busyAccountId !== null}
+                  onPress={() => confirmPartialCloseAll(0.25)}
+                />
+                <PrimaryButton
+                  label={busyAccountId === '__all__' ? 'Partial 50%…' : 'All accounts · 50% out'}
+                  variant="ghost"
+                  disabled={closingTicket !== null || refreshing || busyAccountId !== null}
+                  onPress={() => confirmPartialCloseAll(0.5)}
+                />
+                <PrimaryButton
+                  label={closingTicket === -1 ? 'Closing all…' : `Close all open (${positions.length})`}
                   variant="danger"
                   loading={closingTicket === -1}
                   disabled={closingTicket !== null || refreshing}
                   onPress={confirmCloseAll}
                 />
               </>
+            ) : null}
+            {pendingOrders.length > 0 ? (
+              <PrimaryButton
+                label={
+                  busyAccountId === '__pending_all__'
+                    ? 'Deleting pending…'
+                    : `Delete all pending (${pendingOrders.length})`
+                }
+                variant="danger"
+                disabled={busyAccountId !== null || deletingPendingTicket !== null}
+                onPress={() => confirmDeleteAllPending()}
+              />
             ) : null}
           </Card>
 
@@ -292,7 +582,7 @@ export default function PositionsScreen() {
                       {row.label}
                     </Text>
                     <Text style={styles.chipMeta}>
-                      {row.count} ·{' '}
+                      {row.count} open · {row.pending} pending ·{' '}
                       <Text style={row.float >= 0 ? styles.pos : styles.neg}>
                         {row.float >= 0 ? '+' : ''}
                         {row.float.toFixed(2)}
@@ -303,6 +593,32 @@ export default function PositionsScreen() {
               </View>
             </ScrollView>
           ) : null}
+
+          <Card>
+            <Text style={styles.listTitle}>By account</Text>
+            <Text style={styles.pendingHint}>Per-terminal close, partial %, SL, and pending cancel.</Text>
+            <PositionsByAccount
+              buckets={accountBuckets}
+              closingTicket={closingTicket}
+              deletingPendingTicket={deletingPendingTicket}
+              busyAccountId={busyAccountId}
+              onModifyOpen={(row) => setModifyDraft(row)}
+              onModifyPending={(row) => setModifyDraft(row)}
+              onDeletePending={(row) => setPendingConfirm({ kind: 'one', row })}
+              onCloseOpen={openClose}
+              onCloseAllOpen={confirmCloseAccount}
+              onPartialClose={confirmPartialCloseAccount}
+              onDeleteAllPending={(bucket) => confirmDeleteAllPending([bucket.accountId])}
+              onSetSl={(bucket) => {
+                setBulkModifyScope({
+                  accountIds: [bucket.accountId],
+                  label: bucket.label,
+                  count: bucket.openCount,
+                });
+                setBulkModifyOpen(true);
+              }}
+            />
+          </Card>
 
           <Card>
             <Text style={styles.listTitle}>Combined list</Text>
@@ -318,6 +634,34 @@ export default function PositionsScreen() {
                 closingTicket={closingTicket}
                 movedKeys={movedKeys}
               />
+            )}
+          </Card>
+
+          <Card>
+            <Text style={styles.listTitle}>Limit & stop orders ({pendingOrders.length})</Text>
+            <Text style={styles.pendingHint}>
+              Pending queue from all connected MT5 accounts — modify entry/SL/TP or cancel on the broker.
+            </Text>
+            {pendingLoading && pendingOrders.length === 0 ? (
+              <Text style={styles.empty}>Syncing pending orders…</Text>
+            ) : (
+              <>
+                {pendingOrders.length > 0 ? (
+                  <PrimaryButton
+                    label="Delete all (all accounts)"
+                    variant="danger"
+                    disabled={busyAccountId !== null || deletingPendingTicket !== null}
+                    onPress={() => confirmDeleteAllPending()}
+                  />
+                ) : null}
+                <PendingOrdersList
+                  rows={pendingOrders}
+                  showAccount
+                  deletingTicket={deletingPendingTicket}
+                  onModify={(row) => setModifyDraft(row)}
+                  onDelete={(row) => setPendingConfirm({ kind: 'one', row })}
+                />
+              </>
             )}
           </Card>
         </>
@@ -342,12 +686,51 @@ export default function PositionsScreen() {
       />
       <BulkModifySlModal
         visible={bulkModifyOpen}
-        positionCount={positions.length}
+        positionCount={bulkModifyScope?.count ?? positions.length}
+        scopeLabel={bulkModifyScope?.label}
         busy={bulkModifyBusy}
         onClose={() => {
-          if (!bulkModifyBusy) setBulkModifyOpen(false);
+          if (!bulkModifyBusy) {
+            setBulkModifyOpen(false);
+            setBulkModifyScope(null);
+          }
         }}
         onConfirm={(sl, tp) => void runBulkModify(sl, tp)}
+      />
+      <ConfirmActionModal
+        visible={pendingConfirm !== null}
+        title={
+          pendingConfirm?.kind === 'one'
+            ? `Cancel #${pendingConfirm.row.ticket} ${pendingConfirm.row.symbol}?`
+            : pendingConfirm?.kind === 'bulk'
+              ? `Delete all ${pendingConfirm.count} pending order(s)?`
+              : ''
+        }
+        message={
+          pendingConfirm?.kind === 'one'
+            ? `${pendingConfirm.row.side} · ${pendingConfirm.row.volume} lots · ${brokerAccountLabel(pendingConfirm.row)}`
+            : pendingConfirm?.kind === 'bulk'
+              ? `Cancel limit/stop orders on ${pendingConfirm.title}.`
+              : ''
+        }
+        confirmLabel={pendingConfirm?.kind === 'bulk' ? 'Delete all' : 'Delete order'}
+        cancelLabel="Keep"
+        busy={
+          pendingConfirm?.kind === 'one'
+            ? deletingPendingTicket === pendingConfirm.row.ticket
+            : busyAccountId !== null
+        }
+        onClose={() => {
+          if (deletingPendingTicket === null && busyAccountId === null) setPendingConfirm(null);
+        }}
+        onConfirm={() => {
+          if (!pendingConfirm) return;
+          if (pendingConfirm.kind === 'one') {
+            void runDeletePending(pendingConfirm.row).then(() => setPendingConfirm(null));
+          } else {
+            void runCancelPendingBulk(pendingConfirm.accountIds).then(() => setPendingConfirm(null));
+          }
+        }}
       />
     </Screen>
   );
@@ -355,9 +738,11 @@ export default function PositionsScreen() {
 
 function createStyles(theme: ThemeColors) {
   return StyleSheet.create({
+  tickStatus: { color: theme.muted, fontSize: 11, marginTop: 6 },
   stats: { color: theme.text, fontSize: 14, fontWeight: '600', marginBottom: 4 },
   statsSub: { color: theme.muted, fontSize: 12, marginTop: 4, marginBottom: 4 },
   listTitle: { color: theme.muted, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', marginBottom: 4 },
+  pendingHint: { color: theme.quiet, fontSize: 11, lineHeight: 16, marginBottom: 6 },
   chipsScroll: { marginVertical: 4, maxHeight: 72 },
   chipsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
   chip: {
