@@ -5,6 +5,7 @@ const HREF_TO_ROUTE: Record<string, string> = {
   '/brokers/accounts': '/(menu)/accounts',
   '/telegram-group-signals': '/(menu)/telegram-signals',
   '/notifications': '/(menu)/notifications',
+  '/fusion-agent': '/(menu)/fusion-agent',
 };
 
 export function openPushHref(href?: string | null): void {

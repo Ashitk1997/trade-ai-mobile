@@ -1,6 +1,6 @@
 {
   "name": "trade-ai-mobile",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-picker/picker": "2.11.4",
@@ -46,6 +46,13 @@
     "apk:local": "node scripts/check-android-env.mjs && node scripts/build-apk.mjs debug",
     "apk:standalone": "node scripts/check-android-env.mjs && node scripts/build-apk.mjs release",
     "apk:release": "node scripts/build-apk.mjs release",
+    "version:sync": "node scripts/sync-app-version.mjs",
+    "version:bump": "node scripts/bump-version.mjs build",
+    "version:bump:patch": "node scripts/bump-version.mjs patch",
+    "version:bump:minor": "node scripts/bump-version.mjs minor",
+    "version:bump:major": "node scripts/bump-version.mjs major",
+    "preapk": "node scripts/sync-app-version.mjs",
+    "preapk:local": "node scripts/sync-app-version.mjs",
     "apk:clean": "node -e \"require('fs').rmSync('android',{recursive:true,force:true})\"",
     "apk:junction": "scripts\\setup-windows-junction.cmd",
     "prebuild:android": "expo prebuild --platform android --no-install",

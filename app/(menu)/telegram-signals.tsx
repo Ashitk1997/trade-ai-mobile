@@ -21,6 +21,7 @@ function normalizeGroups(payload: unknown): GroupRow[] {
         chatId,
         title: String(o.title ?? chatId),
         enabled: Boolean(o.enabled),
+        isOwnGroup: Boolean(o.isOwnGroup),
       };
     })
     .filter((row): row is GroupRow => row !== null);
@@ -49,6 +50,9 @@ type ConnectionStatus = {
   status: string;
   phoneNumberMasked?: string;
   notifyLiveSignals?: boolean;
+  forwardMessagesEnabled?: boolean;
+  forwardMessagesToChatId?: string;
+  forwardMessagesToTitle?: string;
   enabledGroups?: number;
   autoTradeEnabled?: boolean;
   autoTradeAccounts?: AutoTradeAccountRow[];
@@ -95,7 +99,7 @@ function mergeAutoTradeFromStatus(st: ConnectionStatus | null): {
   };
 }
 
-type GroupRow = { chatId: string; title: string; enabled: boolean };
+type GroupRow = { chatId: string; title: string; enabled: boolean; isOwnGroup?: boolean };
 type SignalRow = {
   id: string;
   status: string;
@@ -510,20 +514,76 @@ export default function TelegramSignalsScreen() {
           </Card>
 
           <Card>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.label, { color: colors.muted }]}>BOT NOTIFY</Text>
+            <Text style={[styles.label, { color: colors.muted }]}>MESSAGE FORWARD</Text>
+            <Hint>
+              Listening groups: every live message forwarded as-is to your personal group. Do not listen on the
+              destination.
+            </Hint>
+            <View style={[styles.rowBetween, { marginTop: 10 }]}>
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>Forward on</Text>
               <Switch
-                value={Boolean(status?.notifyLiveSignals)}
-                onValueChange={(enabled) => void run(async () => {
-                  await apiFetch('/telegram-group-signals/settings/notify-live', {
-                    token,
-                    method: 'PATCH',
-                    body: JSON.stringify({ enabled }),
-                  });
-                })}
+                value={Boolean(status?.forwardMessagesEnabled)}
+                onValueChange={(enabled) =>
+                  void run(async () => {
+                    const dest = status?.forwardMessagesToChatId ?? '';
+                    if (enabled && !dest) {
+                      setError('Pick destination group first.');
+                      return;
+                    }
+                    const st = await apiFetch<ConnectionStatus>('/telegram-group-signals/settings/message-forward', {
+                      token,
+                      method: 'PATCH',
+                      body: JSON.stringify({
+                        enabled,
+                        destinationChatId: dest || undefined,
+                        destinationTitle: status?.forwardMessagesToTitle,
+                      }),
+                    });
+                    setStatus(st);
+                    setMessage(enabled ? 'Message forward on.' : 'Message forward off.');
+                  })
+                }
               />
             </View>
-            <Hint>Optional mirror to your Telegram bot chat.</Hint>
+            {groups.length > 0 ? (
+              <>
+                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Destination</Text>
+                {groups.map((row) => {
+                  const picked = status?.forwardMessagesToChatId === row.chatId;
+                  return (
+                    <Pressable
+                      key={`dest-${row.chatId}`}
+                      style={[styles.groupRow, { borderColor: picked ? colors.accent : colors.line }]}
+                      onPress={() =>
+                        void run(async () => {
+                          const st = await apiFetch<ConnectionStatus>(
+                            '/telegram-group-signals/settings/message-forward',
+                            {
+                              token,
+                              method: 'PATCH',
+                              body: JSON.stringify({
+                                enabled: Boolean(status?.forwardMessagesEnabled),
+                                destinationChatId: row.chatId,
+                                destinationTitle: row.title,
+                              }),
+                            },
+                          );
+                          setStatus(st);
+                          setMessage(`Destination: ${row.title}`);
+                        })
+                      }
+                    >
+                      <Text style={{ color: colors.text, fontWeight: picked ? '800' : '600', flex: 1 }}>
+                        {picked ? '✓ ' : ''}
+                        {row.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : (
+              <Hint>Load groups, then sync — pick any chat as forward destination.</Hint>
+            )}
             <PrimaryButton
               label="Disconnect Telegram"
               variant="ghost"

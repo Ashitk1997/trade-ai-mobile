@@ -23,6 +23,7 @@ type MenuRoute =
   | '/(menu)/profile'
   | '/(menu)/telegram-signals'
   | '/(menu)/economic-news'
+  | '/(menu)/fusion-agent'
   | '/(menu)/notifications';
 
 type DrawerLink =
@@ -95,6 +96,12 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         target: { kind: 'menu', route: '/(menu)/economic-news' },
         icon: { ios: 'newspaper', android: 'newspaper', web: 'newspaper' },
         subtitle: 'USD calendar · risk',
+      },
+      {
+        label: 'Fusion AI Agent',
+        target: { kind: 'menu', route: '/(menu)/fusion-agent' },
+        icon: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
+        subtitle: 'Fusion alerts · push',
       },
       {
         label: 'Chart',

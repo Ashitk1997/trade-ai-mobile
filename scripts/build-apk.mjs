@@ -7,6 +7,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { loadProjectEnv, root } from './load-env.mjs';
+import { syncAppVersion, readAppVersionFile } from './sync-app-version.mjs';
+import { bumpAppVersion } from './bump-version.mjs';
 import { ensureAndroidEnv } from './check-android-env.mjs';
 import { warnIfProjectPathTooLongForCodegen } from './warn-short-project-path.mjs';
 import { patchAndroidAppCmake } from './patch-android-app-cmake.mjs';
@@ -21,17 +23,25 @@ if (!ensureAndroidEnv({ quiet: true })) {
   process.exit(1);
 }
 
-function readAppVersion() {
-  const appJson = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'));
-  const version = appJson.expo?.version ?? '0.0.0';
-  const versionCode = appJson.expo?.android?.versionCode ?? 1;
-  return { version, versionCode };
-}
-
 const variant = (process.argv[2] ?? 'debug').toLowerCase();
 if (variant !== 'debug' && variant !== 'release') {
   console.error('Usage: node scripts/build-apk.mjs [debug|release]');
   process.exit(1);
+}
+
+function prepareAppVersion() {
+  const skipBump =
+    process.env.TRADEAI_SKIP_VERSION_BUMP === '1' || process.env.TRADEAI_SKIP_VERSION_BUMP === 'true';
+  if (variant === 'release' && !skipBump) {
+    const mode = (process.env.TRADEAI_VERSION_BUMP_MODE ?? 'build').toLowerCase();
+    const allowed = ['build', 'patch', 'minor', 'major'];
+    const bumpMode = allowed.includes(mode) ? mode : 'build';
+    console.log(`[version] Auto-bump before release APK (${bumpMode})…`);
+    bumpAppVersion(bumpMode, { quiet: false });
+  } else {
+    syncAppVersion({ quiet: true });
+  }
+  return readAppVersionFile();
 }
 
 function run(cmd, args, cwd = root) {
@@ -44,7 +54,7 @@ function run(cmd, args, cwd = root) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-const { version, versionCode } = readAppVersion();
+const { version, versionCode } = prepareAppVersion();
 console.log(
   `\n[trade-ai-mobile] v${version} (build ${versionCode}) · ${variant} APK\n` +
     `API URL: ${process.env.EXPO_PUBLIC_API_URL ?? '(default localhost:4000)'}\n`,
@@ -128,4 +138,18 @@ const manifest = {
 };
 writeFileSync(path.join(outDir, 'latest-build.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
-console.log(`[3/3] Done:\n  ${apkDest}\n  dist/latest-build.json\n`);
+const indexPath = path.join(outDir, 'builds-index.json');
+let history = [];
+if (existsSync(indexPath)) {
+  try {
+    history = JSON.parse(readFileSync(indexPath, 'utf8'));
+    if (!Array.isArray(history)) history = [];
+  } catch {
+    history = [];
+  }
+}
+history.unshift(manifest);
+history = history.slice(0, 40);
+writeFileSync(indexPath, `${JSON.stringify(history, null, 2)}\n`);
+
+console.log(`[3/3] Done:\n  ${apkDest}\n  dist/latest-build.json\n  dist/builds-index.json\n`);
