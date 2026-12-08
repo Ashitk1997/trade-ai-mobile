@@ -15,7 +15,7 @@ const voiceMp3Enabled = () => process.env.EXPO_PUBLIC_VOICE_MP3 === '1';
 
 /**
  * Push voice — b3-stable path uses device TTS (ttsText / title+body).
- * API still sends voiceUrl for web; optional MP3 when EXPO_PUBLIC_VOICE_MP3=1 + expo-av installed.
+ * API still sends voiceUrl for web; optional MP3 when EXPO_PUBLIC_VOICE_MP3=1.
  */
 export function speakPushNotification(
   title: string,

@@ -1,10 +1,14 @@
 export const DEVANAGARI = /[\u0900-\u097F]/;
 
 const ROMAN_MR =
-  /\b(ahe|zale|zala|adhic|kele|nahi|trail zala ahe|stop loss ha|price la|pahije)\b/i;
+  /\b(ahe|zale|zala|adhic|kele|nahi|trail zala ahe|stop loss ha|price la|pahije|zalyavar)\b/i;
 
 export function isRomanMarathi(text: string): boolean {
   return ROMAN_MR.test(text.trim());
+}
+
+export function resolveIndianTtsLang(text: string): 'mr-IN' | 'en-IN' {
+  return DEVANAGARI.test(text) || isRomanMarathi(text) ? 'mr-IN' : 'en-IN';
 }
 
 export function preferMarathiVoice(

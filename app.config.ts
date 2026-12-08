@@ -46,8 +46,6 @@ export default (): ExpoConfig => {
     android: {
       ...base.android,
       package: base.android?.package ?? 'com.tradeai.pro',
-      /** Required for http:// LAN API (not https). */
-      usesCleartextTraffic: true,
       permissions: ['android.permission.POST_NOTIFICATIONS', ...(base.android?.permissions ?? [])],
       ...(existsSync(googleServices) ? { googleServicesFile: './google-services.json' } : {}),
     },

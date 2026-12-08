@@ -17,5 +17,5 @@
 
 ## Current policy (b9+)
 - Mobile voice: **expo-speech** + API `ttsText` (same UX as b3; web still plays MP3).
-- Optional MP3 later: set `EXPO_PUBLIC_VOICE_MP3=1` and re-add `expo-av` after Play-style R8 rules or EAS build.
+- Optional MP3: set `EXPO_PUBLIC_VOICE_MP3=1` and rebuild the native app. Playback uses SDK-compatible `expo-audio` and falls back to device speech if it cannot start. Test on a device before enabling it in production.
 - Local release: `patch-android-release-safe.mjs` forces **minify off** + documents New Arch.

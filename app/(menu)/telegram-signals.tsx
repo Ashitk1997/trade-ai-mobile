@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -10,7 +10,7 @@ import { brokerAccountLabel } from '@/lib/broker-account-label';
 function normalizeGroups(payload: unknown): GroupRow[] {
   if (!Array.isArray(payload)) return [];
   return payload
-    .map((row) => {
+    .map((row): GroupRow | null => {
       if (!row || typeof row !== 'object') return null;
       const o = row as Record<string, unknown>;
       const rawId = o.chatId ?? o.chat_id;
@@ -44,7 +44,34 @@ function parseDiscoverPayload(payload: unknown): { discovered: number; groups: G
   return { discovered: 0, groups: [] };
 }
 
-type AutoTradeAccountRow = { accountId: string; volume: number };
+type SmartOrderSettings = {
+  enabled?: boolean;
+  volume?: number;
+  stopLossPoints?: number;
+  takeProfitPoints?: number;
+};
+
+type AutoTradeAccountRow = {
+  accountId: string;
+  volume: number;
+  smartOrder?: SmartOrderSettings;
+};
+
+type SmartOrder = { accountId: string; volume: number; stopLossPoints: number; takeProfitPoints: number };
+
+type SmartOrderAccountForm = {
+  enabled: boolean;
+  volume: string;
+  stopLossPoints: string;
+  takeProfitPoints: string;
+};
+
+const DEFAULT_SMART_ORDER: SmartOrderAccountForm = {
+  enabled: false,
+  volume: '0.01',
+  stopLossPoints: '',
+  takeProfitPoints: '',
+};
 
 type ConnectionStatus = {
   status: string;
@@ -56,6 +83,8 @@ type ConnectionStatus = {
   enabledGroups?: number;
   autoTradeEnabled?: boolean;
   autoTradeAccounts?: AutoTradeAccountRow[];
+  smartOrderEnabled?: boolean;
+  smartOrders?: SmartOrder[];
   autoTradeAccountId?: string;
   autoTradeVolume?: number;
   autoTradeEntryTolerancePoints?: number;
@@ -103,7 +132,7 @@ type GroupRow = { chatId: string; title: string; enabled: boolean; isOwnGroup?: 
 type SignalRow = {
   id: string;
   status: string;
-  signal: { symbol: string; direction: string; stopLoss: number };
+  signal: { symbol: string; direction: string; stopLoss: number | null };
   ingestKind: string;
 };
 
@@ -123,6 +152,8 @@ export default function TelegramSignalsScreen() {
   const [pickedAccounts, setPickedAccounts] = useState<Record<string, boolean>>({});
   const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
   const [defaultVolume, setDefaultVolume] = useState('0.01');
+  const [smartOrderByAccount, setSmartOrderByAccount] = useState<Record<string, SmartOrderAccountForm>>({});
+  const smartInitialized = useRef(false);
   const [entryTol, setEntryTol] = useState('3');
   const [trailEnabled, setTrailEnabled] = useState(false);
   const [trailStart, setTrailStart] = useState('20');
@@ -141,6 +172,41 @@ export default function TelegramSignalsScreen() {
     setDefaultVolume(merged.defaultVolume);
     setEntryTol(merged.entryTol);
     setTrailEnabled(Boolean(st?.autoTradeTrailSlEnabled));
+    if (st && !smartInitialized.current) {
+      const configured = st.autoTradeAccounts?.length
+        ? st.autoTradeAccounts
+        : st.autoTradeAccountId
+          ? [{ accountId: st.autoTradeAccountId, volume: st.autoTradeVolume ?? 0.01 }]
+          : [];
+      const smartByAccount: Record<string, SmartOrderAccountForm> = {};
+      for (const row of configured) {
+        if (row.smartOrder) {
+          smartByAccount[row.accountId] = {
+            enabled: Boolean(row.smartOrder.enabled),
+            volume:
+              row.smartOrder.volume !== undefined
+                ? String(row.smartOrder.volume)
+                : String(row.volume ?? 0.01),
+            stopLossPoints:
+              row.smartOrder.stopLossPoints !== undefined ? String(row.smartOrder.stopLossPoints) : '',
+            takeProfitPoints:
+              row.smartOrder.takeProfitPoints !== undefined ? String(row.smartOrder.takeProfitPoints) : '',
+          };
+        }
+      }
+      for (const order of st.smartOrders ?? []) {
+        if (!smartByAccount[order.accountId]) {
+          smartByAccount[order.accountId] = {
+            enabled: true,
+            volume: String(order.volume),
+            stopLossPoints: String(order.stopLossPoints),
+            takeProfitPoints: String(order.takeProfitPoints),
+          };
+        }
+      }
+      setSmartOrderByAccount(smartByAccount);
+      smartInitialized.current = true;
+    }
     if (st?.autoTradeTrailStartPoints != null) setTrailStart(String(st.autoTradeTrailStartPoints));
     if (st?.autoTradeTrailSlUpsidePoints != null) setTrailUpside(String(st.autoTradeTrailSlUpsidePoints));
     if (st?.autoTradeTrailSlDownsidePoints != null) setTrailDownside(String(st.autoTradeTrailSlDownsidePoints));
@@ -158,6 +224,19 @@ export default function TelegramSignalsScreen() {
     setGroups(normalizeGroups(gr));
     setSignals(sg);
   }, [applyAutoTradeState, token]);
+
+  function smartOrderPayloadForSave(
+    form: SmartOrderAccountForm,
+  ): SmartOrderSettings | undefined {
+    if (!form.enabled) return { enabled: false };
+    const volume = Number.parseFloat(form.volume);
+    const stopLossPoints = Number.parseFloat(form.stopLossPoints);
+    const takeProfitPoints = Number.parseFloat(form.takeProfitPoints);
+    if (!Number.isFinite(volume) || volume < 0.01 || volume > 100) return undefined;
+    if (!Number.isFinite(stopLossPoints) || stopLossPoints <= 0) return undefined;
+    if (!Number.isFinite(takeProfitPoints) || takeProfitPoints <= 0) return undefined;
+    return { enabled: true, volume, stopLossPoints, takeProfitPoints };
+  }
 
   useEffect(() => {
     if (!token) return;
@@ -189,7 +268,20 @@ export default function TelegramSignalsScreen() {
       if (!pickedAccounts[account.id]) continue;
       const volume = parseAccountVolume(account.id);
       if (volume === undefined) return undefined;
-      rows.push({ accountId: account.id, volume });
+      const smartForm = smartOrderByAccount[account.id] ?? DEFAULT_SMART_ORDER;
+      let smartOrder: SmartOrderSettings;
+      if (smartForm.enabled) {
+        const parsed = smartOrderPayloadForSave(smartForm);
+        if (parsed === undefined) return undefined;
+        smartOrder = parsed;
+      } else {
+        smartOrder = { enabled: false };
+      }
+      rows.push({
+        accountId: account.id,
+        volume,
+        smartOrder,
+      });
     }
     return rows;
   }
@@ -199,7 +291,7 @@ export default function TelegramSignalsScreen() {
     if (enabled && (accountVolumes === undefined || accountVolumes.length === 0)) {
       setError(
         accountVolumes === undefined
-          ? 'Each selected account needs lots ≥ 0.01.'
+          ? 'Each account needs lots ≥ 0.01; Smart Order rows need smart lots + SL/TP.'
           : 'Select at least one MT5 account.',
       );
       return;
@@ -213,6 +305,7 @@ export default function TelegramSignalsScreen() {
       method: 'PATCH',
       body: JSON.stringify({
         enabled,
+        smartOrderEnabled: Boolean(accountVolumes?.some((row) => row.smartOrder?.enabled)),
         accountVolumes: accountVolumes ?? [],
         entryTolerancePoints: Number.isFinite(tol) ? tol : 3,
         trailSlEnabled: trailEnabled,
@@ -426,28 +519,96 @@ export default function TelegramSignalsScreen() {
                   placeholder="0.01"
                   placeholderTextColor={colors.quiet}
                 />
-                {mt5Accounts.map((account) => (
-                  <View key={account.id} style={[styles.autoAcctRow, { borderColor: colors.line }]}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
-                        {brokerAccountLabel(account)}
-                      </Text>
-                      <Text style={[styles.sub, { color: colors.quiet }]}>{account.connectionStatus}</Text>
+                {mt5Accounts.map((account) => {
+                  const picked = Boolean(pickedAccounts[account.id]);
+                  const smart = smartOrderByAccount[account.id] ?? DEFAULT_SMART_ORDER;
+                  return (
+                    <View key={account.id}>
+                      <View style={[styles.autoAcctRow, { borderColor: colors.line }]}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
+                            {brokerAccountLabel(account)}
+                          </Text>
+                          <Text style={[styles.sub, { color: colors.quiet }]}>{account.connectionStatus}</Text>
+                        </View>
+                        <Switch
+                          value={picked}
+                          onValueChange={(on) => setPickedAccounts((prev) => ({ ...prev, [account.id]: on }))}
+                        />
+                        <TextInput
+                          style={[styles.lotsInput, { borderColor: colors.line, color: colors.text }]}
+                          value={volumesByAccount[account.id] ?? defaultVolume}
+                          onChangeText={(t) => setVolumesByAccount((prev) => ({ ...prev, [account.id]: t }))}
+                          keyboardType="decimal-pad"
+                          placeholder="Lots"
+                          placeholderTextColor={colors.quiet}
+                        />
+                      </View>
+                      {picked ? (
+                        <View style={{ marginBottom: 10, paddingLeft: 4 }}>
+                          <View style={styles.rowBetween}>
+                            <Text style={{ color: colors.text, fontSize: 11, fontWeight: '600' }}>Smart + signal orders</Text>
+                            <Switch
+                              value={smart.enabled}
+                              onValueChange={(on) =>
+                                setSmartOrderByAccount((prev) => ({
+                                  ...prev,
+                                  [account.id]: { ...(prev[account.id] ?? DEFAULT_SMART_ORDER), enabled: on },
+                                }))
+                              }
+                            />
+                          </View>
+                          {smart.enabled ? (
+                            <>
+                              <Text style={[styles.sub, { color: colors.quiet }]}>Smart lots</Text>
+                              <TextInput
+                                style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                                value={smart.volume}
+                                onChangeText={(t) =>
+                                  setSmartOrderByAccount((prev) => ({
+                                    ...prev,
+                                    [account.id]: { ...(prev[account.id] ?? DEFAULT_SMART_ORDER), volume: t },
+                                  }))
+                                }
+                                keyboardType="decimal-pad"
+                                placeholder="0.01"
+                                placeholderTextColor={colors.quiet}
+                              />
+                              <Text style={[styles.sub, { color: colors.quiet }]}>SL points</Text>
+                              <TextInput
+                                style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                                value={smart.stopLossPoints}
+                                onChangeText={(t) =>
+                                  setSmartOrderByAccount((prev) => ({
+                                    ...prev,
+                                    [account.id]: { ...(prev[account.id] ?? DEFAULT_SMART_ORDER), stopLossPoints: t },
+                                  }))
+                                }
+                                keyboardType="decimal-pad"
+                                placeholder="5"
+                                placeholderTextColor={colors.quiet}
+                              />
+                              <Text style={[styles.sub, { color: colors.quiet }]}>TP points</Text>
+                              <TextInput
+                                style={[styles.input, { borderColor: colors.line, color: colors.text }]}
+                                value={smart.takeProfitPoints}
+                                onChangeText={(t) =>
+                                  setSmartOrderByAccount((prev) => ({
+                                    ...prev,
+                                    [account.id]: { ...(prev[account.id] ?? DEFAULT_SMART_ORDER), takeProfitPoints: t },
+                                  }))
+                                }
+                                keyboardType="decimal-pad"
+                                placeholder="10"
+                                placeholderTextColor={colors.quiet}
+                              />
+                            </>
+                          ) : null}
+                        </View>
+                      ) : null}
                     </View>
-                    <Switch
-                      value={Boolean(pickedAccounts[account.id])}
-                      onValueChange={(on) => setPickedAccounts((prev) => ({ ...prev, [account.id]: on }))}
-                    />
-                    <TextInput
-                      style={[styles.lotsInput, { borderColor: colors.line, color: colors.text }]}
-                      value={volumesByAccount[account.id] ?? defaultVolume}
-                      onChangeText={(t) => setVolumesByAccount((prev) => ({ ...prev, [account.id]: t }))}
-                      keyboardType="decimal-pad"
-                      placeholder="Lots"
-                      placeholderTextColor={colors.quiet}
-                    />
-                  </View>
-                ))}
+                  );
+                })}
               </>
             )}
             <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Entry tolerance (points)</Text>
@@ -516,8 +677,9 @@ export default function TelegramSignalsScreen() {
           <Card>
             <Text style={[styles.label, { color: colors.muted }]}>MESSAGE FORWARD</Text>
             <Hint>
-              Listening groups: every live message forwarded as-is to your personal group. Do not listen on the
-              destination.
+              Your connected account reads messages, and the configured bot sends them without showing the original
+              sender. The bot needs send access in the destination only. Protected content cannot be sent. Do not
+              listen on the destination.
             </Hint>
             <View style={[styles.rowBetween, { marginTop: 10 }]}>
               <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>Forward on</Text>
@@ -606,7 +768,7 @@ export default function TelegramSignalsScreen() {
               {row.signal.symbol} {row.signal.direction} · {row.status}
             </Text>
             <Text style={[styles.sub, { color: colors.quiet }]}>
-              {row.ingestKind} · SL {row.signal.stopLoss}
+              {row.ingestKind} · SL {row.signal.stopLoss ?? '—'}
             </Text>
           </View>
         ))}

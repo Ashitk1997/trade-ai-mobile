@@ -57,14 +57,14 @@ export function GlobalApiLoader() {
 function createStyles(theme: ThemeColors) {
   return StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 9999,
     elevation: 24,
     justifyContent: 'center',
     alignItems: 'center',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(16, 20, 19, 0.72)',
   },
   centerWrap: {

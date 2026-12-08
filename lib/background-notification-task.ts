@@ -1,3 +1,5 @@
+import type { NotificationTaskPayload } from 'expo-notifications';
+
 import { notificationsNativeAvailable } from '@/lib/notifications-native';
 
 /** Must match Notifications.registerTaskAsync — loaded at app startup. */
@@ -11,7 +13,7 @@ if (notificationsNativeAvailable()) {
   const { textFromTaskPayload, ttsFromTaskPayload } = require('@/lib/push-notification-text') as typeof import('@/lib/push-notification-text');
   const { speakPushNotification } = require('@/lib/notification-voice') as typeof import('@/lib/notification-voice');
 
-  TaskManager.defineTask<Notifications.NotificationTaskPayload>(
+  TaskManager.defineTask<NotificationTaskPayload>(
     BACKGROUND_NOTIFICATION_TASK,
     async ({ data }) => {
       if (!data) return Notifications.BackgroundNotificationTaskResult.NoData;

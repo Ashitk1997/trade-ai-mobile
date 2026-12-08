@@ -1,10 +1,9 @@
-import { router, Tabs, useNavigation } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
@@ -13,6 +12,8 @@ import { NotificationsBell } from '@/components/NotificationsBell';
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
 type TabScreenName = 'dashboard' | 'positions' | 'manual-trade' | 'auto-trade' | 'strategies';
+
+export const unstable_settings = { initialRouteName: 'dashboard' };
 
 type MenuRoute =
   | '/(menu)/accounts'
@@ -162,7 +163,6 @@ function TabIcon({ name, color, focused }: { name: SymbolName; color: ColorValue
 }
 
 export default function TabLayout() {
-  const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { bottom: safeBottom } = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -186,19 +186,18 @@ export default function TabLayout() {
       setDrawerOpen(false);
       setTimeout(() => {
         if (link.target.kind === 'tab') {
-          navigation.navigate(link.target.screen);
+          router.navigate(`/(tabs)/${link.target.screen}`);
         } else {
           router.push(link.target.route);
         }
       }, 240);
     },
-    [navigation],
+    [],
   );
 
   return (
     <View style={styles.root}>
       <Tabs
-        initialRouteName="dashboard"
         safeAreaInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
         screenOptions={{
           tabBarActiveTintColor: colors.accent,

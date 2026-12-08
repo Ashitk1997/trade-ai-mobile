@@ -1,31 +1,57 @@
-/**
- * Optional Edge TTS MP3 (needs `expo-av` + EXPO_PUBLIC_VOICE_MP3=1).
- * Default APK (b3-stable) does not ship expo-av — this module is never loaded unless MP3 flag is on.
- */
-
+/** Optional server-generated MP3 playback; device TTS remains the default. */
 export async function playPushVoiceUrl(url: string): Promise<boolean> {
   const uri = url.trim();
   if (!uri) return false;
+
   try {
-    const av = await import('expo-av').catch(() => null);
-    if (!av?.Audio) return false;
-    await av.Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
-      staysActiveInBackground: false,
+    const audio = await import('expo-audio');
+    await audio.setAudioModeAsync({
+      playsInSilentMode: true,
+      interruptionMode: 'duckOthers',
+      shouldPlayInBackground: false,
     });
-    const { sound } = await av.Audio.Sound.createAsync(
-      { uri, headers: { 'ngrok-skip-browser-warning': '1' } },
-      { shouldPlay: true, volume: 1 },
-    );
-    sound.setOnPlaybackStatusUpdate((status) => {
-      if (status.isLoaded && status.didJustFinish) {
-        void sound.unloadAsync();
+    const player = audio.createAudioPlayer({
+      uri,
+      headers: { 'ngrok-skip-browser-warning': '1' },
+    });
+
+    return await new Promise<boolean>((resolve) => {
+      let started = false;
+      const cleanup = () => {
+        clearTimeout(timeout);
+        subscription.remove();
+        player.remove();
+      };
+      const timeout = setTimeout(() => {
+        console.warn('[push-voice] MP3 playback did not start in time.');
+        cleanup();
+        resolve(false);
+      }, 15000);
+      const subscription = player.addListener('playbackStatusUpdate', (status) => {
+        if (status.error) {
+          console.warn('[push-voice] MP3 playback failed:', status.error);
+          cleanup();
+          if (!started) resolve(false);
+        } else if (status.didJustFinish) {
+          cleanup();
+          if (!started) resolve(true);
+        } else if (status.playing && !started) {
+          started = true;
+          clearTimeout(timeout);
+          resolve(true);
+        }
+      });
+
+      try {
+        player.play();
+      } catch (error) {
+        console.warn('[push-voice] Could not start MP3 playback:', error);
+        cleanup();
+        resolve(false);
       }
     });
-    return true;
-  } catch {
+  } catch (error) {
+    console.warn('[push-voice] Could not initialize MP3 playback:', error);
     return false;
   }
 }

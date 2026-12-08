@@ -24,6 +24,8 @@ type FusionAlert = {
   decision?: string;
   finalScore?: number;
   pulseSummary?: string;
+  signalStrategy?: string;
+  learnedStrategy?: string;
   entry?: number;
   sl?: number;
   tp1?: number;
@@ -57,6 +59,14 @@ type FusionStatus = {
   hint_mr?: string;
   checks?: { candles_in_db?: number; alerts_saved?: number };
 };
+
+function strategyDisplayName(alert: FusionAlert): string | undefined {
+  const name = alert.signalStrategy?.trim() || alert.learnedStrategy?.trim();
+  if (!name) return undefined;
+  if (name === 'FUSION_BULLISH') return 'Fusion Bullish (T+N+S)';
+  if (name === 'FUSION_BEARISH') return 'Fusion Bearish (T+N+S)';
+  return name.replace(/_/g, ' ');
+}
 
 export default function FusionAgentScreen() {
   const { token } = useAuth();
@@ -202,6 +212,11 @@ export default function FusionAgentScreen() {
                   <Text style={[styles.alertTitle, { color: colors.text }]}>
                     {a.symbol} {a.timeframe} · {a.decision}
                   </Text>
+                  {strategyDisplayName(a) ? (
+                    <Text style={{ color: colors.accent, marginTop: 6 }}>
+                      Strategy: {strategyDisplayName(a)}
+                    </Text>
+                  ) : null}
                   <Text style={{ color: colors.muted, marginTop: 6 }}>{a.pulseSummary}</Text>
                 </Card>
               ))

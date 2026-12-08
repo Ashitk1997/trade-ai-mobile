@@ -395,7 +395,7 @@ export default function AccountsScreen() {
               {canConnect(row.connectionStatus) && (
                 <PrimaryButton
                   label={busyId === row.id ? '…' : 'Connect'}
-                  disabled={!!busyId || row.connectionStatus === 'CONNECTING'}
+                  disabled={!!busyId}
                   loading={busyId === row.id}
                   onPress={() => void runTerminalAction(row.id, 'connect')}
                 />

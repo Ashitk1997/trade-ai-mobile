@@ -143,6 +143,7 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     error: { color: colors.danger, fontSize: 13, marginBottom: 8 },
     pushStatus: { color: colors.mint, fontSize: 12, marginBottom: 10, marginTop: 4 },
+    sub: { fontSize: 12 },
     soundRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
     soundChip: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1 },
     empty: { color: colors.muted, fontSize: 14, textAlign: 'center' },

@@ -88,7 +88,7 @@ export function Title({ children }: { children: string }) {
   return <Text style={[styles.title, { color: colors.text }]}>{children}</Text>;
 }
 
-export function Hint({ children }: { children: string }) {
+export function Hint({ children }: { children: React.ReactNode }) {
   const styles = useUiStyles();
   const { colors } = useAppTheme();
   return <Text style={[styles.hint, { color: colors.muted }]}>{children}</Text>;
