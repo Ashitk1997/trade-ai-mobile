@@ -25,7 +25,12 @@ type MenuRoute =
   | '/(menu)/telegram-signals'
   | '/(menu)/economic-news'
   | '/(menu)/fusion-agent'
-  | '/(menu)/notifications';
+  | '/(menu)/notifications'
+  | '/(menu)/candlestick-strategies'
+  | '/(menu)/candlestick-strategy'
+  | '/(menu)/candlestick-strategies-combined'
+  | '/(menu)/india-candlestick-strategies'
+  | '/(menu)/india-candlestick-strategy';
 
 type DrawerLink =
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
@@ -63,6 +68,18 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         label: 'Strategy lab',
         target: { kind: 'tab', screen: 'strategies' },
         icon: { ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' },
+      },
+      {
+        label: 'Candlestick strategies',
+        target: { kind: 'menu', route: '/(menu)/candlestick-strategies' },
+        icon: { ios: 'chart.bar', android: 'candlestick_chart', web: 'candlestick_chart' },
+        subtitle: '6 pattern engines',
+      },
+      {
+        label: 'India candlestick',
+        target: { kind: 'menu', route: '/(menu)/india-candlestick-strategies' },
+        icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
+        subtitle: 'NSE · Upstox · alerts',
       },
     ],
   },

@@ -1,7 +1,14 @@
-/** Broker position sync interval — live P/L between syncs from tick SSE (same as web). */
-export const POSITIONS_STRUCTURE_POLL_MS = 5_000;
+/** REST fallback interval when the positions WebSocket is down or stale. */
+export const POSITIONS_FALLBACK_POLL_MS = 5_000;
 
-/** Match web HTTP/1.1 stream cap (one MetaRPC tick stream per unique account+symbol). */
-export const MAX_TICK_STREAMS = 3;
+/** No WS activity for this long ⇒ treat stream as failed and poll REST. */
+export const POSITIONS_WS_STALE_MS = 12_000;
 
-export const POSITIONS_POLL_MS = POSITIONS_STRUCTURE_POLL_MS;
+/** @deprecated No cap on position tick streams. */
+export const MAX_TICK_STREAMS = 512;
+
+/** @deprecated Use WebSocket + POSITIONS_FALLBACK_POLL_MS on failure. */
+export const POSITIONS_STRUCTURE_POLL_MS = POSITIONS_FALLBACK_POLL_MS;
+
+/** @deprecated Use POSITIONS_FALLBACK_POLL_MS. */
+export const POSITIONS_POLL_MS = POSITIONS_FALLBACK_POLL_MS;

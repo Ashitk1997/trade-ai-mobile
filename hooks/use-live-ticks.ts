@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import EventSource from 'react-native-sse';
 
 import { getApiBaseUrl } from '@/lib/config';
+import { dedupeTickStreamTargets } from '@/lib/dedupe-tick-stream-targets';
 import {
   TICK_ESTIMATE_MAX_AGE_MS,
   TICK_STREAM_RETRY_MS,
@@ -20,9 +21,11 @@ export function useLiveTicks(token: string | null, targets: TickTarget[]) {
   const [ticks, setTicks] = useState<Record<string, LiveTick>>({});
   const ticksRef = useRef<Record<string, LiveTick>>({});
   const [revision, setRevision] = useState(0);
-  const targetKey = useMemo(() => JSON.stringify(
-    [...new Set(targets.map((target) => tickKey(target.accountId, target.symbol)))].sort(),
-  ), [targets]);
+  const streamTargets = useMemo(() => dedupeTickStreamTargets(targets), [targets]);
+  const targetKey = useMemo(
+    () => JSON.stringify(streamTargets.map((target) => tickKey(target.accountId, target.symbol)).sort()),
+    [streamTargets],
+  );
 
   useEffect(() => {
     if (!token) {

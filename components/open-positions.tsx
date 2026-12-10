@@ -3,23 +3,24 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { shortAccountId } from '@/lib/account-id';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
-import { apiFetch } from '@/lib/api';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
-import EventSource from 'react-native-sse';
-
-import { getApiBaseUrl } from '@/lib/config';
-import { estimatePositionProfit, type ProfitAnchor } from '@/lib/position-profit-estimate';
 import {
-  TICK_ESTIMATE_MAX_AGE_MS,
-  TICK_STREAM_LIVE_MS,
-  TICK_UI_THROTTLE_MS,
-} from '@/lib/live-tick-timing';
-import { MAX_TICK_STREAMS, POSITIONS_POLL_MS } from '@/lib/positions-poll';
-import type { TickTarget } from '@/hooks/use-live-ticks';
+  mergePositionRows,
+  patchPositionProfit,
+  removePositionRow,
+  replacePositionRowsForAccount,
+  upsertPositionRow,
+} from '@/lib/positions-merge';
+import { POSITIONS_WS_STALE_MS } from '@/lib/positions-poll';
+import { apiFetch } from '@/lib/api';
+import { connectPositionsRealtime, type PositionsRealtimeConnection } from '@/lib/positions-realtime';
+import { tickKey, useLiveTicks, type TickTarget } from '@/hooks/use-live-ticks';
+import { extrapolateMt5FloatingProfit, isPlausibleLiveMarkForPosition } from '@/lib/position-profit-estimate';
+import { parsePositionProfitPayload } from '@/lib/positions-profit-payload';
 
 export type OpenPositionRow = {
   accountId: string;
@@ -61,15 +62,12 @@ function rowKey(row: OpenPositionRow) {
   return `${row.accountId}:${row.ticket}`;
 }
 
-function streamKey(accountId: string, symbol: string) {
-  return `${accountId}::${symbol.trim()}`;
-}
-
 export function useOpenPositions(
   token: string | null,
   poll: boolean,
-  pollMs = POSITIONS_POLL_MS,
-  warmTickTargets: TickTarget[] = [],
+  _pollMs?: number,
+  _warmTickTargets: TickTarget[] = [],
+  scopeAccountId?: string,
 ) {
   const [positions, setPositions] = useState<OpenPositionRow[]>([]);
   const [summary, setSummary] = useState<OpenPositionsResponse['summary'] | null>(null);
@@ -77,224 +75,106 @@ export function useOpenPositions(
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [tickLive, setTickLive] = useState(false);
-  /** Tickets whose profit changed on the last successful sync. */
+  const [wsTickLive, setWsTickLive] = useState(false);
   const [movedKeys, setMovedKeys] = useState<Set<string>>(new Set());
-  const hadRows = useRef(false);
-  const anchorsRef = useRef<Map<string, ProfitAnchor>>(new Map());
-  const lastTickRef = useRef<Map<string, { bid: number; ask: number; source: 'stream' | 'poll'; receivedAt: number }>>(new Map());
   const brokerRowsRef = useRef<OpenPositionRow[]>([]);
-  const [tickRevision, setTickRevision] = useState(0);
+  const missingProfitSyncRef = useRef<Set<string>>(new Set());
+  const [positionsWsLive, setPositionsWsLive] = useState(false);
+  const lastWsActivityRef = useRef(0);
+  const realtimeRef = useRef<PositionsRealtimeConnection | undefined>(undefined);
 
-  const streamTargets = useMemo(() => {
-    const keys = new Map<string, TickTarget>();
-    for (const row of positions) {
-      const k = streamKey(row.accountId, row.symbol);
-      if (!keys.has(k)) keys.set(k, { accountId: row.accountId, symbol: row.symbol.trim() });
-    }
-    if (keys.size === 0) {
-      for (const target of warmTickTargets) {
-        const k = streamKey(target.accountId, target.symbol);
-        if (!keys.has(k)) keys.set(k, target);
+  const tickTargets = useMemo(
+    () => positions.map((row) => ({ accountId: row.accountId, symbol: row.symbol })),
+    [positions],
+  );
+  const liveTicks = useLiveTicks(token && poll ? token : null, tickTargets);
+
+  const displayPositions = useMemo(() => {
+    return positions.map((row) => {
+      const priceCurrentHint = row.currentPrice;
+      const tick = liveTicks[tickKey(row.accountId, row.symbol)];
+      if (!tick) return row;
+      const liveMark = row.side === 'BUY' ? tick.bid : tick.ask;
+      if (
+        !isPlausibleLiveMarkForPosition(
+          { priceOpen: row.priceOpen, priceCurrent: priceCurrentHint, stopLoss: row.stopLoss, takeProfit: row.takeProfit },
+          liveMark,
+        )
+      ) {
+        return row;
       }
-    }
-    return [...keys.values()].slice(0, MAX_TICK_STREAMS);
-  }, [positions, warmTickTargets]);
-
-  const allTargetsFit = useMemo(() => {
-    const unique = new Set(positions.map((row) => streamKey(row.accountId, row.symbol)));
-    return unique.size <= MAX_TICK_STREAMS;
-  }, [positions]);
-
-  const applyTicksToRows = useCallback((base: OpenPositionRow[]): OpenPositionRow[] => {
-    return base.map((row) => {
-      const tick = lastTickRef.current.get(streamKey(row.accountId, row.symbol));
-      if (!tick || Date.now() - tick.receivedAt >= TICK_ESTIMATE_MAX_AGE_MS) return row;
-      const anchor = anchorsRef.current.get(rowKey(row));
-      const currentPrice = row.side === 'BUY' ? tick.bid : tick.ask;
-      if (!anchor) {
-        return { ...row, currentPrice, priceSource: tick.source };
-      }
+      const liveProfit = extrapolateMt5FloatingProfit(
+        { priceOpen: row.priceOpen, profit: row.profit, priceCurrent: row.currentPrice },
+        liveMark,
+      );
       return {
         ...row,
-        profit: estimatePositionProfit(row, anchor, tick),
-        currentPrice,
-        priceSource: tick.source,
+        currentPrice: liveMark,
+        priceSource: 'stream' as const,
+        ...(liveProfit !== undefined ? { profit: liveProfit } : {}),
       };
     });
-  }, []);
+  }, [positions, liveTicks]);
 
-  const pricedPositions = useMemo(
-    () => applyTicksToRows(positions),
-    [positions, tickRevision, applyTicksToRows],
-  );
+  const tickLive = wsTickLive || Object.values(liveTicks).length > 0;
 
-  useEffect(() => {
-    if (!poll || !token || streamTargets.length === 0) {
-      setTickLive(false);
-      return;
-    }
+  const applyLoadedRows = useCallback(
+    (
+      next: OpenPositionRow[],
+      dataSummary: OpenPositionsResponse['summary'] | null,
+      hydrateForAccountId?: string | null,
+    ) => {
+      let merged = next;
+      const scope = hydrateForAccountId?.trim() || null;
+      if (scope && !scopeAccountId) {
+        const withoutAccount = brokerRowsRef.current.filter((row) => row.accountId !== scope);
+        merged = mergePositionRows(withoutAccount, next);
+      }
 
-    setTickLive(false);
-    const sources = new Map<string, EventSource>();
-    const streamTicks = new Map<string, number>();
-    let uiTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const updateStreamStatus = () => {
-      setTickLive(
-        allTargetsFit
-        && streamTicks.size === streamTargets.length
-        && [...streamTicks.values()].every((time) => Date.now() - time < TICK_STREAM_LIVE_MS),
+      const moved = new Set<string>();
+      const prevMap = new Map(brokerRowsRef.current.map((r) => [rowKey(r), r]));
+      for (const row of merged) {
+        const key = rowKey(row);
+        const old = prevMap.get(key);
+        if (old && (old.profit ?? 0) !== (row.profit ?? 0)) moved.add(key);
+      }
+      if (moved.size > 0) {
+        setMovedKeys(moved);
+        setTimeout(() => setMovedKeys(new Set()), 1800);
+      }
+      const withBrokerPrice = merged.map((row) => {
+        const pc = row.currentPrice ?? (row as OpenPositionRow & { priceCurrent?: number }).priceCurrent;
+        if (pc !== undefined && Number.isFinite(pc) && pc > 0 && row.currentPrice === undefined) {
+          return { ...row, currentPrice: pc, priceSource: 'stream' as const };
+        }
+        return row;
+      });
+      brokerRowsRef.current = withBrokerPrice;
+      setPositions(withBrokerPrice);
+      const floatSum = withBrokerPrice.reduce((sum, row) => sum + (row.profit ?? 0), 0);
+      setSummary(
+        dataSummary ?? {
+          totalPositions: withBrokerPrice.length,
+          totalFloatingProfit: floatSum,
+        },
       );
-    };
-
-    const scheduleFlush = () => {
-      if (uiTimer) return;
-      uiTimer = setTimeout(() => {
-        uiTimer = undefined;
-        setTickRevision((n) => n + 1);
-        setUpdatedAt(new Date());
-        const next = applyTicksToRows(brokerRowsRef.current);
-        const floatSum = next.reduce((s, r) => s + (r.profit ?? 0), 0);
-        setSummary((prev) => (prev
-          ? { ...prev, totalFloatingProfit: floatSum, totalPositions: next.length }
-          : prev));
-      }, TICK_UI_THROTTLE_MS);
-    };
-
-    const statusTimer = setInterval(() => {
-      let expired = false;
-      for (const [key, tick] of lastTickRef.current) {
-        if (Date.now() - tick.receivedAt >= TICK_ESTIMATE_MAX_AGE_MS) {
-          lastTickRef.current.delete(key);
-          expired = true;
-        }
-      }
-      if (expired) scheduleFlush();
-      updateStreamStatus();
-    }, 1_000);
-
-    for (const target of streamTargets) {
-      const key = streamKey(target.accountId, target.symbol);
-      const query = `accountId=${encodeURIComponent(target.accountId)}&symbol=${encodeURIComponent(target.symbol)}`;
-      const source = new EventSource(`${getApiBaseUrl()}/strategies/tick-stream?${query}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        pollingInterval: 0,
-      });
-      sources.set(key, source);
-
-      source.addEventListener('message', (event) => {
-        if (!event.data) return;
-        try {
-          const payload = JSON.parse(event.data) as {
-            type?: string;
-            bid?: number;
-            ask?: number;
-            source?: string;
-            message?: string;
-          };
-          if (payload.type === 'ready') return;
-          if (payload.type === 'error') {
-            streamTicks.delete(key);
-            lastTickRef.current.delete(key);
-            scheduleFlush();
-            updateStreamStatus();
-            return;
-          }
-          if (typeof payload.bid === 'number' && typeof payload.ask === 'number') {
-            const tickSource = payload.source === 'stream' || payload.source === 'poll'
-              ? payload.source
-              : 'poll';
-            lastTickRef.current.set(key, {
-              bid: payload.bid,
-              ask: payload.ask,
-              source: tickSource,
-              receivedAt: Date.now(),
-            });
-            if (tickSource === 'stream') streamTicks.set(key, Date.now());
-            else streamTicks.delete(key);
-            updateStreamStatus();
-            scheduleFlush();
-          }
-        } catch {
-          /* ignore */
-        }
-      });
-
-      source.addEventListener('error', () => {
-        streamTicks.delete(key);
-        lastTickRef.current.delete(key);
-        scheduleFlush();
-        updateStreamStatus();
-      });
-    }
-
-    return () => {
-      if (uiTimer) clearTimeout(uiTimer);
-      clearInterval(statusTimer);
-      for (const source of sources.values()) source.close();
-    };
-  }, [streamTargets, allTargetsFit, token, poll, applyTicksToRows]);
-
-  const displaySummary = useMemo(() => {
-    if (!summary) return null;
-    const floatSum = pricedPositions.reduce((sum, row) => sum + (row.profit ?? 0), 0);
-    return { ...summary, totalFloatingProfit: floatSum, totalPositions: pricedPositions.length };
-  }, [summary, pricedPositions]);
-
-  const load = useCallback(
-    async (opts?: { background?: boolean; userPull?: boolean }) => {
-      if (!token) return;
-      const background = Boolean(opts?.background);
-      const userPull = Boolean(opts?.userPull);
-      if (!background) {
-        if (!hadRows.current) setLoading(true);
-        if (userPull) setRefreshing(true);
-      }
-      if (!background) setError('');
-      try {
-        const data = await apiFetch<OpenPositionsResponse>('/brokers/accounts/open-positions', {
-          token,
-          skipLoader: background,
-        });
-        const next = data.positions ?? [];
-        const moved = new Set<string>();
-        const prevMap = new Map(brokerRowsRef.current.map((r) => [rowKey(r), r]));
-        for (const row of next) {
-          const key = rowKey(row);
-          const old = prevMap.get(key);
-          if (old && (old.profit ?? 0) !== (row.profit ?? 0)) moved.add(key);
-        }
-        if (moved.size > 0) {
-          setMovedKeys(moved);
-          setTimeout(() => setMovedKeys(new Set()), 1800);
-        }
-        for (const row of next) {
-          const tick = lastTickRef.current.get(streamKey(row.accountId, row.symbol));
-          const mark =
-            tick && Date.now() - tick.receivedAt < TICK_ESTIMATE_MAX_AGE_MS
-              ? row.side === 'BUY'
-                ? tick.bid
-                : tick.ask
-              : row.priceOpen;
-          anchorsRef.current.set(rowKey(row), { mark, profit: row.profit ?? 0 });
-        }
-        if (next.length > 0) hadRows.current = true;
-        brokerRowsRef.current = next;
-        setPositions(next);
-        setSummary(data.summary ?? null);
-        setUpdatedAt(new Date());
-      } catch (e) {
-        if (!background) {
-          setError(e instanceof Error ? e.message : 'Could not load positions');
-        }
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
+      setUpdatedAt(new Date());
     },
-    [token],
+    [scopeAccountId],
   );
+
+  const loadRestSnapshot = useCallback(async () => {
+    if (!token) return;
+    try {
+      const path = scopeAccountId
+        ? `/positions/snapshot?accountId=${encodeURIComponent(scopeAccountId)}`
+        : '/positions/snapshot';
+      const payload = await apiFetch<OpenPositionsResponse>(path, { token, skipLoader: true });
+      applyLoadedRows(payload.positions ?? [], payload.summary ?? null, scopeAccountId ?? null);
+    } catch {
+      /* WS remains primary */
+    }
+  }, [token, scopeAccountId, applyLoadedRows]);
 
   useEffect(() => {
     if (!token || !poll) {
@@ -302,21 +182,143 @@ export function useOpenPositions(
       setSummary(null);
       return;
     }
-    void load({ background: false });
-    const timer = setInterval(() => void load({ background: true }), pollMs);
-    return () => clearInterval(timer);
-  }, [token, poll, pollMs, load]);
+    setLoading(true);
+    setError('');
+    let closed = false;
+    const conn = connectPositionsRealtime(token, {
+      onActivity: () => {
+        lastWsActivityRef.current = Date.now();
+        setWsTickLive(true);
+      },
+      onConnectionChange: (connected) => {
+        setPositionsWsLive(connected);
+        if (!connected) setWsTickLive(false);
+      },
+      onHydrate: (payload) => {
+        const hydrateForAccountId =
+          payload.accountId != null && String(payload.accountId).trim() !== ''
+            ? String(payload.accountId)
+            : null;
+        applyLoadedRows(
+          (payload.positions ?? []) as OpenPositionRow[],
+          (payload.summary as OpenPositionsResponse['summary']) ?? null,
+          hydrateForAccountId,
+        );
+        setLoading(false);
+        setRefreshing(false);
+        setError('');
+      },
+      onError: (payload) => {
+        setError(typeof payload.message === 'string' ? payload.message : 'Position stream error.');
+        setLoading(false);
+        setRefreshing(false);
+      },
+      onPositionsSnapshot: (payload) => {
+        if (!Array.isArray(payload.positions)) return;
+        const aid = payload.accountId != null ? String(payload.accountId).trim() : '';
+        const merged = aid
+          ? replacePositionRowsForAccount(brokerRowsRef.current, aid, payload.positions)
+          : mergePositionRows([], payload.positions);
+        applyLoadedRows(merged, null);
+      },
+      onPositionOpened: (payload) => {
+        applyLoadedRows(upsertPositionRow(brokerRowsRef.current, payload), null);
+      },
+      onPositionUpdated: (payload) => {
+        applyLoadedRows(upsertPositionRow(brokerRowsRef.current, payload), null);
+      },
+      onPositionClosed: (payload) => {
+        const aid = String(payload.accountId ?? '');
+        const ticket = Number(payload.ticket ?? 0);
+        if (!aid || !ticket) return;
+        applyLoadedRows(removePositionRow(brokerRowsRef.current, aid, ticket), null);
+      },
+      onPendingUpdated: () => {
+        /* Snapshots follow MRPC → API WebSocket. */
+      },
+      onPositionsSync: () => {
+        lastWsActivityRef.current = Date.now();
+        setWsTickLive(true);
+      },
+      onPositionProfit: (payload) => {
+        const record = payload as Record<string, unknown>;
+        const aid = String(record.accountId ?? '');
+        const ticket = Number(record.ticket ?? 0);
+        const profit = parsePositionProfitPayload(record);
+        const priceCurrent =
+          record.priceCurrent !== undefined && record.priceCurrent !== null
+            ? Number(record.priceCurrent)
+            : Number.NaN;
+        if (!aid || !ticket) return;
+        const hasProfit = profit !== undefined;
+        const hasPrice = Number.isFinite(priceCurrent) && priceCurrent > 0;
+        if (!hasProfit && !hasPrice) return;
+        if (!brokerRowsRef.current.some((row) => row.accountId === aid && row.ticket === ticket)) {
+          const missKey = `${aid}:${ticket}`;
+          if (!missingProfitSyncRef.current.has(missKey)) {
+            missingProfitSyncRef.current.add(missKey);
+            realtimeRef.current?.requestSync(aid);
+            setTimeout(() => missingProfitSyncRef.current.delete(missKey), 8_000);
+          }
+        }
+        applyLoadedRows(
+          patchPositionProfit(brokerRowsRef.current, aid, ticket, {
+            ...(hasProfit ? { profit } : {}),
+            ...(hasPrice ? { currentPrice: priceCurrent } : {}),
+          }),
+          null,
+        );
+      },
+    });
+    realtimeRef.current = conn;
+    lastWsActivityRef.current = Date.now();
+    if (scopeAccountId) {
+      conn.requestSync(scopeAccountId);
+      conn.requestHydrate(scopeAccountId);
+    } else {
+      conn.requestSync();
+      conn.requestHydrate();
+    }
+    void loadRestSnapshot();
+
+    const healthTimer = setInterval(() => {
+      const socketOk = realtimeRef.current?.socket.connected === true;
+      const fresh = lastWsActivityRef.current > 0 && Date.now() - lastWsActivityRef.current < POSITIONS_WS_STALE_MS;
+      setWsTickLive(fresh && socketOk);
+    }, 1_000);
+
+    return () => {
+      closed = true;
+      conn.close();
+      clearInterval(healthTimer);
+      realtimeRef.current = undefined;
+    };
+  }, [token, poll, scopeAccountId, applyLoadedRows, loadRestSnapshot]);
 
   return {
-    positions: pricedPositions,
-    summary: displaySummary,
+    positions: displayPositions,
+    summary,
     loading,
     refreshing,
     error,
     movedKeys,
     tickLive,
     updatedAt,
-    reload: (background = false) => load({ background, userPull: !background }),
+    positionsWsLive,
+    usingRestFallback: false,
+    reload: (background = false) => {
+      if (!background) setRefreshing(true);
+      const conn = realtimeRef.current;
+      if (scopeAccountId) {
+        conn?.requestSync(scopeAccountId);
+        conn?.requestHydrate(scopeAccountId);
+      } else {
+        conn?.requestSync();
+        conn?.requestHydrate();
+        void loadRestSnapshot();
+      }
+      setTimeout(() => setRefreshing(false), 2_000);
+    },
   };
 }
 
@@ -383,7 +385,7 @@ export function PositionsList({
               </Text>
               {row.currentPrice !== undefined ? (
                 <Text style={[styles.detail, row.priceSource === 'stream' && styles.livePrice]}>
-                  {row.priceSource === 'stream' ? 'Live' : 'Fallback'} {formatPrice(row.currentPrice)}
+                  {row.priceSource === 'stream' ? 'MetaRPC' : 'Sync'} {formatPrice(row.currentPrice)}
                 </Text>
               ) : null}
               {(row.stopLoss !== undefined && row.stopLoss > 0) || (row.takeProfit !== undefined && row.takeProfit > 0) ? (

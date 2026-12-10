@@ -16,6 +16,11 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
+import {
+  buildCandlestickConfigUpsertBody,
+  chartMinutesToCandlestickTf,
+  isCandlestickCatalogEntry,
+} from '@/lib/candlestick-strategies';
 
 
 type StrategyId = string;
@@ -27,7 +32,7 @@ type BrokerAccount = {
   accountLogin: string;
   connectionStatus: string;
 };
-type StrategyDefinition = { id: StrategyId; name: string };
+type StrategyDefinition = { id: StrategyId; name: string; engine?: string };
 type AutoTradeSession = {
   id?: string;
   accountId: string;
@@ -115,6 +120,7 @@ export default function AutoTradeScreen() {
   const [enableCapitalGrowthMode, setEnableCapitalGrowthMode] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const connected = useMemo(
     () => accounts.filter((a) => a.connectionStatus === 'CONNECTED'),
@@ -282,6 +288,34 @@ export default function AutoTradeScreen() {
     setBusy(accountId);
     setError('');
     try {
+      const picked = catalog.find((s) => s.id === strategy);
+      if (isCandlestickCatalogEntry(picked)) {
+        const body = buildCandlestickConfigUpsertBody({}, {
+          enabled: mode !== 'off',
+          accountId,
+          symbol: sym.trim().toUpperCase(),
+          timeframe: chartMinutesToCandlestickTf(tf),
+          notificationsEnabled: flags.telegramAlertsEnabled,
+          mt5AutoTradeEnabled: flags.enabled,
+          mt5Volume: Number.parseFloat(String(vol)) || 0.01,
+        });
+        await apiFetch(`/candlestick-strategies/${strategy}/config`, {
+          method: 'PUT',
+          token,
+          body: JSON.stringify(body),
+        });
+        setError('');
+        setNotice(
+          mode === 'off'
+            ? 'Candlestick scanner off.'
+            : mode === 'telegram'
+              ? 'Scanner + Telegram on.'
+              : mode === 'trade'
+                ? 'Scanner + MT5 auto-trade on.'
+                : 'Scanner, Telegram, and MT5 auto-trade on.',
+        );
+        return;
+      }
       const updated = await postAutoTrade(accountId, {
         ...flags,
         strategyId: strategy,
@@ -376,6 +410,7 @@ export default function AutoTradeScreen() {
       </Text>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
       {connected.length === 0 ? (
         <Card>
@@ -676,6 +711,7 @@ function createStyles(theme: ThemeColors) {
   warn: { color: theme.red, fontSize: 13 },
   warnSmall: { color: theme.red, fontSize: 11, marginTop: 8 },
   error: { color: theme.red, fontSize: 12 },
+  notice: { color: theme.mint, fontSize: 12, marginBottom: 8 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 4 },
   fieldLabel: { color: theme.muted, fontSize: 11, marginTop: 8 },
   input: {

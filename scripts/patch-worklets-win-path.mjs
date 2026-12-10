@@ -9,6 +9,10 @@ import { root } from './load-env.mjs';
 const STAGING_ROOT = 'C:/tap-cxx';
 /** Lower value forces CMake to hash long codegen object paths (RN new architecture). */
 const CMAKE_MAX = '-DCMAKE_OBJECT_PATH_MAX=48';
+/** Serial ninja jobs per module — avoids clang++ LLVM OOM on Windows (worklets/reanimated). */
+const CMAKE_PARALLEL_FLAG = '-DCMAKE_BUILD_PARALLEL_LEVEL=1';
+const CMAKE_PARALLEL_KOTLIN = `"${CMAKE_PARALLEL_FLAG}"`;
+const CMAKE_PARALLEL_GROOVY = CMAKE_PARALLEL_FLAG;
 
 const MODULES = [
   { pkg: 'react-native-worklets', file: 'build.gradle.kts', slug: 'worklets', kotlin: true },
@@ -26,18 +30,40 @@ function stagingMarkGroovy(slug) {
   return `buildStagingDirectory file("${STAGING_ROOT}/${slug}")`;
 }
 
+function patchKotlinCmakeArgs(text) {
+  let out = text.replace(/-DCMAKE_OBJECT_PATH_MAX=\d+/g, CMAKE_MAX);
+  out = out.replace(/"-DCMAKE_BUILD_PARALLEL_LEVEL=\d+"/g, CMAKE_PARALLEL_KOTLIN);
+  out = out.replace(/-DCMAKE_BUILD_PARALLEL_LEVEL=\d+,/g, `${CMAKE_PARALLEL_KOTLIN},`);
+  if (!out.includes(CMAKE_PARALLEL_FLAG)) {
+    if (!out.includes(CMAKE_MAX)) {
+      out = out.replace(
+        'arguments(\n                    "-DANDROID_STL=c++_shared",',
+        `arguments(\n                    ${CMAKE_MAX},\n                    ${CMAKE_PARALLEL_KOTLIN},\n                    "-DANDROID_STL=c++_shared",`,
+      );
+    }
+    out = out.replace(
+      /arguments\(\s*\n\s*"-DCMAKE_OBJECT_PATH_MAX=/,
+      `arguments(\n                    ${CMAKE_PARALLEL_KOTLIN},\n                    "-DCMAKE_OBJECT_PATH_MAX=`,
+    );
+    out = out.replace(
+      /arguments\(\s*\n\s*"-DANDROID_STL=c\+\+_shared",/,
+      `arguments(\n                    ${CMAKE_PARALLEL_KOTLIN},\n                    "-DANDROID_STL=c++_shared",`,
+    );
+  }
+  return out;
+}
+
 function patchKotlin(filePath, slug) {
   const mark = stagingMark(slug);
   if (!existsSync(filePath)) return false;
   let text = readFileSync(filePath, 'utf8');
-  if (text.includes(mark)) return false;
+  const before = text;
+  text = patchKotlinCmakeArgs(text);
+  const hadStaging = text.includes(mark);
 
-  text = text.replace(/-DCMAKE_OBJECT_PATH_MAX=\d+/g, CMAKE_MAX);
-  if (!text.includes(CMAKE_MAX)) {
-    text = text.replace(
-      'arguments(\n                    "-DANDROID_STL=c++_shared",',
-      `arguments(\n                    ${CMAKE_MAX},\n                    "-DANDROID_STL=c++_shared",`,
-    );
+  if (hadStaging) {
+    if (text !== before) writeFileSync(filePath, text);
+    return text !== before;
   }
 
   const patched = `    externalNativeBuild {
@@ -75,28 +101,48 @@ function ensureGroovyOsImport(text) {
   return `import org.apache.tools.ant.taskdefs.condition.Os\n${text}`;
 }
 
+function patchGroovyCmakeArgs(text) {
+  let out = ensureGroovyOsImport(text);
+  out = out.replace(/-DCMAKE_OBJECT_PATH_MAX=\d+/g, CMAKE_MAX);
+  out = out.replace(/"-DCMAKE_BUILD_PARALLEL_LEVEL=\d+"/g, `"${CMAKE_PARALLEL_GROOVY}"`);
+  if (!out.includes(CMAKE_PARALLEL_FLAG)) {
+    out = out.replace(
+      /arguments\s+"-DREACT_NATIVE_DIR=/,
+      `arguments "${CMAKE_PARALLEL_GROOVY}",\n                        "-DREACT_NATIVE_DIR=`,
+    );
+    out = out.replace(
+      /arguments\s+"-DANDROID_STL=c\+\+_shared"/,
+      `arguments "${CMAKE_PARALLEL_GROOVY}",\n                        "-DANDROID_STL=c++_shared"`,
+    );
+  }
+  if (!out.includes(CMAKE_MAX)) {
+    out = out.replace(
+      /arguments\s+"-DREACT_NATIVE_DIR=/,
+      `arguments "${CMAKE_MAX}",\n                        "-DREACT_NATIVE_DIR=`,
+    );
+    out = out.replace(
+      /arguments\s+"-DANDROID_STL=c\+\+_shared"/,
+      `arguments "${CMAKE_MAX}",\n                        "-DANDROID_STL=c++_shared"`,
+    );
+    out = out.replace(
+      /arguments\(\*cppArguments\)/,
+      `arguments "${CMAKE_MAX}", *cppArguments`,
+    );
+  }
+  return out;
+}
+
 function patchGroovy(filePath, slug) {
   const markGroovy = stagingMarkGroovy(slug);
   if (!existsSync(filePath)) return false;
   let text = readFileSync(filePath, 'utf8');
-  if (text.includes(markGroovy)) return false;
+  const before = text;
+  text = patchGroovyCmakeArgs(text);
+  const hadStaging = text.includes(markGroovy);
 
-  text = ensureGroovyOsImport(text);
-
-  text = text.replace(/-DCMAKE_OBJECT_PATH_MAX=\d+/g, CMAKE_MAX);
-  if (!text.includes(CMAKE_MAX)) {
-    text = text.replace(
-      /arguments\s+"-DREACT_NATIVE_DIR=/,
-      `arguments "${CMAKE_MAX}",\n                        "-DREACT_NATIVE_DIR=`,
-    );
-    text = text.replace(
-      /arguments\s+"-DANDROID_STL=c\+\+_shared"/,
-      `arguments "${CMAKE_MAX}",\n                        "-DANDROID_STL=c++_shared"`,
-    );
-    text = text.replace(
-      /arguments\(\*cppArguments\)/,
-      `arguments "${CMAKE_MAX}", *cppArguments`,
-    );
+  if (hadStaging) {
+    if (text !== before) writeFileSync(filePath, text);
+    return text !== before;
   }
 
   const winBlock = `
@@ -138,6 +184,10 @@ function verifyPatched() {
     const mark = mod.kotlin ? stagingMark(mod.slug) : stagingMarkGroovy(mod.slug);
     if (!text.includes(mark)) {
       console.error(`[patch] MISSING staging for ${mod.pkg}`);
+      ok = false;
+    }
+    if (mod.kotlin && (!text.includes(CMAKE_MAX) || !text.includes('CMAKE_BUILD_PARALLEL_LEVEL=1'))) {
+      console.error(`[patch] MISSING CMake RAM/path flags for ${mod.pkg}`);
       ok = false;
     }
   }

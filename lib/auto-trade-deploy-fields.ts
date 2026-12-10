@@ -9,6 +9,7 @@ const NO_POINT_RISK = new Set<StrategyId>([
   'SILVER_BULLET',
   'VOLATILITY_BREAKOUT',
   'BREAKOUT_RETEST_FIB',
+  'PDH_PDL_FVG_FIB',
 ]);
 
 export function deployUsesPointRisk(strategyId: StrategyId): boolean {

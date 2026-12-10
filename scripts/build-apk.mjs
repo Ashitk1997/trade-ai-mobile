@@ -44,12 +44,24 @@ function prepareAppVersion() {
   return readAppVersionFile();
 }
 
-function run(cmd, args, cwd = root) {
+function gradleBuildEnv() {
+  const env = { ...process.env };
+  if (process.platform === 'win32') {
+    // One ninja job per native module + fewer Gradle workers → less clang++ RAM spike.
+    env.CMAKE_BUILD_PARALLEL_LEVEL = env.CMAKE_BUILD_PARALLEL_LEVEL ?? '1';
+    env.MAKEFLAGS = env.MAKEFLAGS ?? '-j1';
+    const extra = '-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=2';
+    env.GRADLE_OPTS = env.GRADLE_OPTS ? `${env.GRADLE_OPTS} ${extra}` : extra;
+  }
+  return env;
+}
+
+function run(cmd, args, cwd = root, env = gradleBuildEnv()) {
   const result = spawnSync(cmd, args, {
     cwd,
     stdio: 'inherit',
     shell: process.platform === 'win32',
-    env: { ...process.env },
+    env,
   });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
@@ -101,6 +113,7 @@ const gradleArgs = [
   '-PreactNativeArchitectures=arm64-v8a',
   '--no-configuration-cache',
   '-Dorg.gradle.configuration-cache=false',
+  ...(process.platform === 'win32' ? ['--max-workers=2', '-Dorg.gradle.parallel=false'] : []),
 ];
 run(gradle, gradleArgs, androidDir);
 

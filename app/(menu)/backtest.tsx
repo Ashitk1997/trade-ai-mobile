@@ -8,9 +8,13 @@ import { ApiError, apiFetch } from '@/lib/api';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
+import { isCandlestickCatalogEntry } from '@/lib/candlestick-strategies';
+import { priceDifferenceToPips } from '@/lib/pip-calculation';
 
 
 type BrokerAccount = { id: string; brokerName: string; connectionStatus: string };
+
+type StrategyDefinition = { id: string; name: string; engine?: string };
 
 type BacktestSummary = {
   totalTrades: number;
@@ -43,16 +47,25 @@ export default function BacktestScreen() {
   const [resultProtectionDetails, setResultProtectionDetails] = useState('');
   const [resultStopLoss, setResultStopLoss] = useState<number | null>(null);
   const [result, setResult] = useState<BacktestSummary | null>(null);
+  const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
+  const [strategyId, setStrategyId] = useState('GOLD_SCALP');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!token) return;
-    apiFetch<BrokerAccount[]>('/brokers/accounts', { token })
-      .then((rows) => {
+    Promise.all([
+      apiFetch<BrokerAccount[]>('/brokers/accounts', { token }),
+      apiFetch<StrategyDefinition[]>('/strategies/catalog', { token }),
+    ])
+      .then(([rows, strategies]) => {
         setAccounts(rows);
         const connected = rows.find((a) => a.connectionStatus === 'CONNECTED') ?? rows[0];
         if (connected) setAccountId(connected.id);
+        if (strategies.length > 0) {
+          setCatalog(strategies);
+          setStrategyId(strategies[0].id);
+        }
       })
       .catch(() => undefined);
   }, [token]);
@@ -93,6 +106,26 @@ export default function BacktestScreen() {
     setError('');
     setResult(null);
     try {
+      const picked = catalog.find((row) => row.id === strategyId);
+      if (isCandlestickCatalogEntry(picked)) {
+        const cs = await apiFetch<{ report: BacktestSummary & { netProfit: number; winRate: number } }>(
+          `/candlestick-strategies/${strategyId}/backtest`,
+          {
+            token,
+            method: 'POST',
+            body: JSON.stringify({ accountId, symbol: 'XAUUSD', timeframe: '15M' }),
+          },
+        );
+        setResult({
+          totalTrades: cs.report.totalTrades,
+          wins: cs.report.wins,
+          losses: cs.report.losses,
+          winRate: cs.report.winRate * 100,
+          netPoints: cs.report.netProfit,
+        });
+        setResultStopLoss(null);
+        return;
+      }
       const payload = await apiFetch<BacktestSummary>('/strategies/backtest', {
         token,
         method: 'POST',
@@ -131,15 +164,28 @@ export default function BacktestScreen() {
     } finally {
       setBusy(false);
     }
-  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles]);
+  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles, catalog, strategyId]);
 
   return (
     <Screen scroll>
       <Eyebrow>TRADE NEXUS AI</Eyebrow>
       <Title>Quick backtest</Title>
-      <Hint>GOLD_SCALP · XAUUSD H4/H1 · quick backtest on the connected broker's history.</Hint>
+      <Hint>Pick any strategy from the catalog · candlestick patterns use the pattern engine backtest.</Hint>
 
       <Card>
+        <Text style={styles.label}>Strategy</Text>
+        <View style={styles.pickerWrap}>
+          <Picker
+            selectedValue={strategyId}
+            onValueChange={(v) => setStrategyId(String(v))}
+            dropdownIconColor={colors.mint}
+            style={styles.picker}
+          >
+            {(catalog.length ? catalog : [{ id: 'GOLD_SCALP', name: 'Gold Scalp' }]).map((s) => (
+              <Picker.Item key={s.id} label={s.name} value={s.id} />
+            ))}
+          </Picker>
+        </View>
         <Text style={styles.label}>Broker account</Text>
         <View style={styles.pickerWrap}>
           <Picker
@@ -162,7 +208,7 @@ export default function BacktestScreen() {
           style={styles.input}
         />
         <Text style={styles.label}>XAUUSD: 10 points = $10.00 price distance. Structural SL may be smaller. Backtest only; set auto-trade separately. Past results do not guarantee profit.</Text>
-        <Text style={styles.label}>Backtest: 1 price point = 10 pips. USD P/L and stop-loss distance are unchanged.</Text>
+        <Text style={styles.label}>Pips: XAUUSD 0.1 · JPY 0.01 · other 0.0001 per pip. USD P/L unchanged.</Text>
         <Text style={styles.label}>Lots</Text>
         <TextInput value={lots} onChangeText={setLots} keyboardType="decimal-pad" style={styles.input} />
         <Text style={styles.label}>Profit protection</Text>
@@ -219,7 +265,7 @@ export default function BacktestScreen() {
           <Text style={styles.stat}>Wins / losses: {result.wins} / {result.losses}</Text>
           <Text style={styles.stat}>Win rate: {result.winRate.toFixed(1)}%</Text>
           <Text style={styles.stat}>Net points: {result.netPoints.toFixed(1)}</Text>
-          <Text style={styles.stat}>Net pips: {(result.netPoints * 10).toFixed(2)}</Text>
+          <Text style={styles.stat}>Net pips: {priceDifferenceToPips('XAUUSD', result.netPoints).toFixed(1)}</Text>
           {resultProtection !== 'OFF' ? (
             <Text style={styles.stat}>Estimated closed P/L: ${(result.netPoints * resultLots * 100).toFixed(2)} (no spread, commission or slippage)</Text>
           ) : null}

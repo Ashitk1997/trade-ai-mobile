@@ -19,7 +19,7 @@ import { brokerAccountLabel } from '@/lib/broker-account-label';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
-import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
+import { POSITIONS_FALLBACK_POLL_MS } from '@/lib/positions-poll';
 
 type BrokerAccount = {
   id: string;
@@ -70,10 +70,21 @@ export default function PositionsScreen() {
     [connected],
   );
 
-  const { positions, summary, loading, refreshing, error, movedKeys, tickLive, reload, updatedAt } = useOpenPositions(
+  const {
+    positions,
+    summary,
+    loading,
+    refreshing,
+    error,
+    movedKeys,
+    tickLive,
+    reload,
+    updatedAt,
+    usingRestFallback,
+  } = useOpenPositions(
     token,
     connected.length > 0,
-    POSITIONS_POLL_MS,
+    POSITIONS_FALLBACK_POLL_MS,
     warmTickTargets,
   );
 
@@ -92,20 +103,24 @@ export default function PositionsScreen() {
     void loadAccounts();
   }, [loadAccounts]);
 
-  const loadPendingOrders = useCallback(async () => {
+  const loadPendingOrders = useCallback(async (brokerFallback = false) => {
     if (!token || connected.length === 0) {
       setPendingOrders([]);
       return;
     }
     setPendingLoading(true);
     try {
-      const data = await apiFetch<{ orders: ModifyOrderRow[] }>('/brokers/accounts/pending-orders', {
+      const path = brokerFallback ? '/brokers/accounts/pending-orders' : '/positions/snapshot';
+      const data = await apiFetch<{ orders?: ModifyOrderRow[]; pendingOrders?: ModifyOrderRow[] }>(path, {
         token,
         skipLoader: true,
       });
-      setPendingOrders(Array.isArray(data.orders) ? data.orders : []);
+      const list = data.pendingOrders ?? data.orders;
+      setPendingOrders(Array.isArray(list) ? list : []);
     } catch {
-      /* keep previous list */
+      if (!brokerFallback) {
+        await loadPendingOrders(true);
+      }
     } finally {
       setPendingLoading(false);
     }
@@ -113,10 +128,10 @@ export default function PositionsScreen() {
 
   useEffect(() => {
     void loadPendingOrders();
-    if (!token || connected.length === 0) return;
-    const timer = setInterval(() => void loadPendingOrders(), POSITIONS_POLL_MS);
+    if (!token || connected.length === 0 || !usingRestFallback) return;
+    const timer = setInterval(() => void loadPendingOrders(true), POSITIONS_FALLBACK_POLL_MS);
     return () => clearInterval(timer);
-  }, [token, connected.length, loadPendingOrders]);
+  }, [token, connected.length, loadPendingOrders, usingRestFallback]);
 
   const sortedAll = useMemo(
     () => [...positions].sort((a, b) => a.ticket - b.ticket || a.accountId.localeCompare(b.accountId)),

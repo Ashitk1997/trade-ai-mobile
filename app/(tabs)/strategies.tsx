@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -120,6 +121,20 @@ export default function StrategiesScreen() {
       <Eyebrow>STRATEGY</Eyebrow>
       <Title>Strategy control</Title>
       <Hint>Each broker account keeps its own strategy. Use Auto tab to run MT5; Telegram tab to start or stop alerts only.</Hint>
+
+      <Pressable onPress={() => router.push('/(menu)/candlestick-strategies')}>
+        <Card>
+          <Text style={styles.acc}>Candlestick strategies (6 patterns)</Text>
+          <Text style={styles.meta}>Bullish/Bearish engulfing, stars, hammer, shooting star — alerts &amp; backtest</Text>
+        </Card>
+      </Pressable>
+
+      <Pressable onPress={() => router.push('/(menu)/india-candlestick-strategies')}>
+        <Card>
+          <Text style={styles.acc}>India candlestick (NSE)</Text>
+          <Text style={styles.meta}>Same patterns on Nifty/Bank Nifty — Upstox data, Telegram only</Text>
+        </Card>
+      </Pressable>
 
       <View style={styles.tabs}>
         <Pressable style={[styles.tab, tab === 'auto' && styles.tabActive]} onPress={() => setTab('auto')}>

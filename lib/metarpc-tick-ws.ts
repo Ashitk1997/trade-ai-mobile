@@ -27,14 +27,15 @@ export function parseMrpcSymbolTickMessage(
   const tick = payload.data?.symbolTick;
   if (!tick) return undefined;
   const symbol = expectedSymbol.trim().toUpperCase();
-  if (tick.symbol && tick.symbol.toUpperCase() !== symbol) return undefined;
+  const wanted = expectedSymbol.trim().toUpperCase();
+  const got = tick.symbol?.trim().toUpperCase();
+  if (got && got !== wanted && !got.startsWith(wanted.replace(/M$/i, '')) && wanted !== got.replace(/M$/i, '')) {
+    return undefined;
+  }
   if (typeof tick.bid !== 'number' || typeof tick.ask !== 'number'
     || !Number.isFinite(tick.bid) || !Number.isFinite(tick.ask)
     || tick.bid <= 0 || tick.ask < tick.bid) return undefined;
   const time = typeof tick.time === 'number' ? normalizeUnixSeconds(tick.time) : undefined;
-  if (time && (Date.now() - time * 1000 >= MRPC_WS_STALE_MS || time * 1000 > Date.now() + 30_000)) {
-    return undefined;
-  }
   return { bid: tick.bid, ask: tick.ask, ...(time ? { time } : {}) };
 }
 
