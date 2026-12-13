@@ -6,7 +6,7 @@ export type BillingPlan = {
   id: string;
   kind?: 'plan' | 'addon';
   name: string;
-  priceMonthlyUsd: number;
+  priceMonthlyInr: number;
   mt5Accounts: number;
   strategies: number;
   periodType?: 'market_days' | 'calendar_month';
@@ -24,12 +24,23 @@ export type BillingTrial = {
   marketOpenDaysOnly?: boolean;
 };
 
-export type BillingAddonView = { planId: string; name: string; currentPeriodEnd: string; source: string; active: boolean };
+export type BillingAddonView = {
+  planId: string;
+  name: string;
+  currentPeriodEnd: string;
+  source: string;
+  active: boolean;
+  /** Bought add-on waiting for a paid plan; pausedDaysLeft comes back when one is active. */
+  paused?: boolean;
+  pausedDaysLeft?: number;
+};
 
 export type BillingSubscriptionResponse = {
   planId?: string;
   status?: string;
   addons?: BillingAddonView[];
+  /** A paid plan is running (the free trial does not count). Add-ons can be bought only then. */
+  planActive?: boolean;
   features?: string[];
   featureAccessEnforced?: boolean;
 };
@@ -53,6 +64,7 @@ export type BillingUsageResponse = {
 
 export type PaymentMode = {
   activeGateway?: string;
+  gst?: import('./gst').PublicGst;
   mode?: string;
   note?: string;
   manual?: { steps?: string[]; upiConfigured?: boolean };
@@ -61,8 +73,8 @@ export type PaymentMode = {
 export type ManualPaymentQuote = {
   planId: string;
   planName: string;
-  amountUsd: number;
   amountInr: number;
+  tax?: { ratePercent: number; totalTaxInr: number; taxableInr: number } | null;
   qrDataUrl: string;
   payeeName: string;
   upiIdMasked: string;
@@ -93,9 +105,23 @@ export type BillingInvoice = {
   periodStart?: string;
   periodEnd?: string;
   amountInr: number;
-  amountUsd: number;
-  method: 'upi' | 'complimentary';
+  method: 'upi' | 'razorpay' | 'complimentary';
   source: 'payment' | 'owner_grant';
+  /** GST charged; amountInr is then the total incl. GST. */
+  tax?: {
+    ratePercent: number;
+    taxableInr: number;
+    cgstInr: number;
+    sgstInr: number;
+    igstInr: number;
+    totalTaxInr: number;
+    intraState: boolean;
+    sellerGstin: string;
+    sellerStateCode: string;
+    placeOfSupply: string;
+    buyerGstin?: string;
+    sacCode: string;
+  } | null;
   utr?: string;
   issuedAt: string;
   seller: { name: string; address: string; email: string; phone: string; pan: string; footer: string };
@@ -109,7 +135,7 @@ export const formatInvoiceDate = (d?: string) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 export const invoiceMethodLabel = (inv: Pick<BillingInvoice, 'method'>) =>
-  inv.method === 'complimentary' ? 'Complimentary (owner)' : 'UPI';
+  inv.method === 'complimentary' ? 'Complimentary (owner)' : inv.method === 'razorpay' ? 'Razorpay' : 'UPI';
 
 export type GatewayCheckoutResponse = {
   status?: string;

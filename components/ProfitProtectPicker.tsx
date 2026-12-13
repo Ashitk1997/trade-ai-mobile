@@ -8,6 +8,7 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
 import { LossGuardFields } from '@/components/LossGuardFields';
+import { TipLabel } from '@/components/InfoTip';
 import {
   EMPTY_LOSS_GUARD_FORM,
   EMPTY_PROFIT_PROTECT_FORM,
@@ -49,11 +50,12 @@ export function ProfitProtectPicker({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.title}>Profit protection</Text>
+      <TipLabel k="ppMain" style={styles.title}>Profit protection</TipLabel>
       <Text style={styles.hint}>
         Same profiles as web · applies to {selectedAccountCount} selected account
         {selectedAccountCount === 1 ? '' : 's'} (TradeAIPro-Manual legs).
       </Text>
+      <TipLabel k="ppPreset" style={styles.label}>Profile</TipLabel>
       <View style={styles.presetGrid}>
         {PROFIT_PROTECT_PRESETS.map((preset) => {
           const active = presetId === preset.id;
@@ -73,7 +75,7 @@ export function ProfitProtectPicker({
       </View>
       {presetId !== 'off' && presetId === 'custom' ? (
         <View style={styles.custom}>
-          <Text style={styles.label}>Peak lock %</Text>
+          <TipLabel k="ppPeakLock" style={styles.label}>Peak lock %</TipLabel>
           <TextInput
             style={styles.input}
             value={form.bookPct}
@@ -81,7 +83,7 @@ export function ProfitProtectPicker({
             keyboardType="number-pad"
             placeholderTextColor={colors.quiet}
           />
-          <Text style={styles.label}>Book retrace % (optional)</Text>
+          <TipLabel k="ppBookRetrace" style={styles.label}>Book retrace % (optional)</TipLabel>
           <TextInput
             style={styles.input}
             value={form.bookRetracePct}
@@ -89,7 +91,7 @@ export function ProfitProtectPicker({
             keyboardType="number-pad"
             placeholderTextColor={colors.quiet}
           />
-          <Text style={styles.label}>Partial close %</Text>
+          <TipLabel k="ppBookVolume" style={styles.label}>Partial close %</TipLabel>
           <TextInput
             style={styles.input}
             value={form.bookVolumePct}
@@ -97,7 +99,7 @@ export function ProfitProtectPicker({
             keyboardType="number-pad"
             placeholderTextColor={colors.quiet}
           />
-          <Text style={styles.label}>Min peak mode</Text>
+          <TipLabel k="ppMinPeak" style={styles.label}>Min peak mode</TipLabel>
           <View style={styles.pickerWrap}>
             <Picker
               selectedValue={form.minPeakMode}
@@ -109,7 +111,7 @@ export function ProfitProtectPicker({
             </Picker>
           </View>
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Re-entry</Text>
+            <TipLabel k="ppReentry" style={styles.switchLabel}>Re-entry</TipLabel>
             <Switch
               value={form.reEntryEnabled}
               onValueChange={(v) => setForm((f) => ({ ...f, reEntryEnabled: v }))}
@@ -118,7 +120,7 @@ export function ProfitProtectPicker({
             />
           </View>
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>TP ladder</Text>
+            <TipLabel k="ppLadder" style={styles.switchLabel}>TP ladder</TipLabel>
             <Switch
               value={form.targetLadderEnabled}
               onValueChange={(v) => setForm((f) => ({ ...f, targetLadderEnabled: v }))}

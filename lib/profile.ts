@@ -36,3 +36,11 @@ export const removeAvatar = (token: string | null) => apiFetch<UserProfile>('/us
 
 export const changePassword = (token: string | null, currentPassword: string, newPassword: string) =>
   apiFetch<{ ok: true }>('/users/me/password', { token, method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+
+/** Add, change or (empty, with a mobile number on the account) remove the sign-in email. Returns a new token. */
+export const changeEmail = (token: string | null, email: string, currentPassword: string) =>
+  apiFetch<{ profile: UserProfile; accessToken: string }>('/users/me/email', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ email, currentPassword }),
+  });

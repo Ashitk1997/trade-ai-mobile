@@ -6,6 +6,8 @@ import { ProfileDetailsCard } from '@/components/ProfileDetailsCard';
 import { Card, Eyebrow, PrimaryButton, Screen, Title } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useAppLanguage } from '@/context/AppLanguageContext';
+import { APP_LANG_LABEL, APP_LANGS } from '@/lib/field-help';
 import { useAppTheme, type ThemeMode, type ThemePreset } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
@@ -26,6 +28,7 @@ export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { preset, mode, appearance, customAccent, setPreset, setMode, setCustomAccent, colors } = useAppTheme();
   const [saving, setSaving] = useState(false);
+  const { lang, setLang } = useAppLanguage();
   const [accentDraft, setAccentDraft] = useState(customAccent ?? '');
 
   useEffect(() => {
@@ -70,6 +73,24 @@ export default function ProfileScreen() {
           <Text style={[styles.id, { color: colors.quiet }]}>Account ID · {user.id}</Text>
         </Card>
       ) : null}
+
+      <Card>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Language · भाषा</Text>
+        <Text style={[styles.help, { color: colors.muted }]}>
+          Help text of the ⓘ icons (SL and profit protection). Same on web and mobile.
+        </Text>
+        <View style={styles.modeRow}>
+          {APP_LANGS.map((code) => (
+            <PrimaryButton
+              key={code}
+              label={APP_LANG_LABEL[code]}
+              variant={lang === code ? 'mint' : 'ghost'}
+              fill
+              onPress={() => setLang(code)}
+            />
+          ))}
+        </View>
+      </Card>
 
       <Card>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>

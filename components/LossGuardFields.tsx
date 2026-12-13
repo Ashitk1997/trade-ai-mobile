@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
+import { InfoTip, TipLabel } from '@/components/InfoTip';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { lossGuardUsdExamples, type LossGuardForm } from '@/lib/profit-protect-types';
 
@@ -30,7 +31,7 @@ export function LossGuardFields({
   return (
     <View style={styles.wrap}>
       <View style={styles.switchRow}>
-        <Text style={styles.switchLabel}>SL protection: early exit before SL + re-entry</Text>
+        <TipLabel k="lgMain" style={styles.switchLabel}>SL protection: early exit before SL + re-entry</TipLabel>
         <Switch
           value={value.enabled}
           disabled={disabled}
@@ -56,10 +57,13 @@ export function LossGuardFields({
                 </Text>
               </Pressable>
             ))}
+            <View style={{ justifyContent: 'center' }}>
+              <InfoTip k="lgMode" />
+            </View>
           </View>
           {usdMode ? (
             <>
-              <Text style={styles.label}>Exit at loss of ($ per 0.01 lot)</Text>
+              <TipLabel k="lgUsd" style={styles.label}>Exit at loss of ($ per 0.01 lot)</TipLabel>
               <TextInput
                 style={styles.input}
                 value={value.bufferUsd}
@@ -72,7 +76,7 @@ export function LossGuardFields({
             </>
           ) : (
             <>
-              <Text style={styles.label}>Exit after (pips past entry)</Text>
+              <TipLabel k="lgPips" style={styles.label}>Exit after (pips past entry)</TipLabel>
               <TextInput
                 style={styles.input}
                 value={value.bufferPips}
@@ -84,7 +88,7 @@ export function LossGuardFields({
               />
             </>
           )}
-          <Text style={styles.label}>Re-entry wait (seconds)</Text>
+          <TipLabel k="lgDelay" style={styles.label}>Re-entry wait (seconds)</TipLabel>
           <TextInput
             style={styles.input}
             value={value.reEntryDelaySec}
@@ -110,6 +114,49 @@ export function LossGuardFields({
               spread.
             </Text>
           )}
+          <View style={[styles.switchRow, { marginTop: 10 }]}>
+            <TipLabel k="lgAi" style={styles.switchLabel}>AI re-entry (Fusion direction)</TipLabel>
+            <Switch
+              value={value.aiReentry}
+              disabled={disabled}
+              onValueChange={(aiReentry) => onChange({ ...value, aiReentry })}
+              trackColor={{ false: colors.line, true: colors.mintDim }}
+              thumbColor={value.aiReentry ? colors.mint : colors.quiet}
+            />
+          </View>
+          {value.aiReentry ? (
+            <>
+              <TipLabel k="lgAiSl" style={styles.label}>Re-entry SL (points from entry)</TipLabel>
+              <TextInput
+                style={styles.input}
+                value={value.aiSlPoints}
+                editable={!disabled}
+                onChangeText={(aiSlPoints) => onChange({ ...value, aiSlPoints })}
+                keyboardType="decimal-pad"
+                placeholder="5"
+                placeholderTextColor={colors.quiet}
+              />
+              <TipLabel k="lgAiScore" style={styles.label}>Min Fusion score (1–10)</TipLabel>
+              <TextInput
+                style={styles.input}
+                value={value.aiMinScore}
+                editable={!disabled}
+                onChangeText={(aiMinScore) => onChange({ ...value, aiMinScore })}
+                keyboardType="decimal-pad"
+                placeholder="5"
+                placeholderTextColor={colors.quiet}
+              />
+              <Text style={styles.hint}>
+                After the early exit, while price is between the original SL and the exit level, it re-enters early when
+                your Fusion agent agrees (score +{value.aiMinScore || '5'} or more for BUY, −{value.aiMinScore || '5'} or
+                less for SELL, from the last 10 minutes) and price has bounced 10 pips (1.0 on XAUUSD) from its worst
+                point. Example BUY 4000, SL 3990, exit 3997: price falls to 3990.5, turns up, Fusion says BUY → re-entry at
+                3991.5 with SL {(3991.5 - (Number.parseFloat(value.aiSlPoints) || 5)).toFixed(1)}. This trade is not
+                closed early at the exit level; it ends at its own SL or TP. Needs the Fusion agent on, with this symbol in
+                its list.
+              </Text>
+            </>
+          ) : null}
         </>
       ) : null}
     </View>

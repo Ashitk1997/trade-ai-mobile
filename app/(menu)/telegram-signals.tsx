@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { apiFetch } from '@/lib/api';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { TipLabel } from '@/components/InfoTip';
 
 function normalizeGroups(payload: unknown): GroupRow[] {
   if (!Array.isArray(payload)) return [];
@@ -547,7 +548,7 @@ export default function TelegramSignalsScreen() {
                       {picked ? (
                         <View style={{ marginBottom: 10, paddingLeft: 4 }}>
                           <View style={styles.rowBetween}>
-                            <Text style={{ color: colors.text, fontSize: 11, fontWeight: '600' }}>Smart + signal orders</Text>
+                            <TipLabel k="tgSmart" style={{ color: colors.text, fontSize: 11, fontWeight: '600' }}>Smart + signal orders</TipLabel>
                             <Switch
                               value={smart.enabled}
                               onValueChange={(on) =>
@@ -560,7 +561,7 @@ export default function TelegramSignalsScreen() {
                           </View>
                           {smart.enabled ? (
                             <>
-                              <Text style={[styles.sub, { color: colors.quiet }]}>Smart lots</Text>
+                              <TipLabel k="tgSmartLevels" style={[styles.sub, { color: colors.quiet }]}>Smart lots</TipLabel>
                               <TextInput
                                 style={[styles.input, { borderColor: colors.line, color: colors.text }]}
                                 value={smart.volume}
@@ -611,7 +612,7 @@ export default function TelegramSignalsScreen() {
                 })}
               </>
             )}
-            <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Entry tolerance (points)</Text>
+            <TipLabel k="tgEntryTol" style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Entry tolerance (points)</TipLabel>
             <TextInput
               style={[styles.input, { borderColor: colors.line, color: colors.text }]}
               value={entryTol}
@@ -644,21 +645,21 @@ export default function TelegramSignalsScreen() {
             />
             {trailEnabled ? (
               <>
-                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Start after peak (pts)</Text>
+                <TipLabel k="tgTrailStart" style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Start after peak (pts)</TipLabel>
                 <TextInput
                   style={[styles.input, { borderColor: colors.line, color: colors.text }]}
                   value={trailStart}
                   onChangeText={setTrailStart}
                   keyboardType="decimal-pad"
                 />
-                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Trail upside (BUY step)</Text>
+                <TipLabel k="tgTrailStep" style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Trail upside (BUY step)</TipLabel>
                 <TextInput
                   style={[styles.input, { borderColor: colors.line, color: colors.text }]}
                   value={trailUpside}
                   onChangeText={setTrailUpside}
                   keyboardType="decimal-pad"
                 />
-                <Text style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Trail downside (SELL step)</Text>
+                <TipLabel k="tgTrailStep" style={[styles.sub, { color: colors.quiet, marginTop: 8 }]}>Trail downside (SELL step)</TipLabel>
                 <TextInput
                   style={[styles.input, { borderColor: colors.line, color: colors.text }]}
                   value={trailDownside}

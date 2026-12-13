@@ -64,7 +64,7 @@ export default function OwnerPlansScreen() {
                       <Text style={[styles.vis, !p.active && styles.hidden]}>{p.active ? 'Visible' : 'Hidden'}</Text>
                     </View>
                     <Text style={styles.meta}>
-                      {p.priceMonthlyUsd > 0 ? `$${p.priceMonthlyUsd}/mo` : 'no price'} · {p.customers} customers
+                      {p.priceMonthlyInr > 0 ? `₹${p.priceMonthlyInr.toLocaleString('en-IN')}/mo` : 'no price'} · {p.customers} customers
                       {kind === 'plan' ? ` · ${p.mt5Accounts} MT5 · ${p.strategies} strategies` : ''}
                     </Text>
                     <Text style={styles.meta}>
@@ -106,7 +106,7 @@ function PlanEditor({
   const styles = useThemedStyles(createStyles);
   const { token } = useAuth();
   const [name, setName] = useState(plan.name);
-  const [price, setPrice] = useState(String(plan.priceMonthlyUsd));
+  const [price, setPrice] = useState(String(plan.priceMonthlyInr));
   const [mt5, setMt5] = useState(String(plan.mt5Accounts));
   const [strategies, setStrategies] = useState(String(plan.strategies));
   const [active, setActive] = useState(plan.active);
@@ -131,7 +131,7 @@ function PlanEditor({
         method: 'PATCH',
         body: {
           name: name.trim(),
-          priceMonthlyUsd: Number(price),
+          priceMonthlyInr: Number(price),
           ...(plan.kind === 'plan' ? { mt5Accounts: Number(mt5), strategies: Number(strategies), highlighted } : {}),
           active,
           featureAccess: access,
@@ -149,7 +149,7 @@ function PlanEditor({
     <View style={styles.editor}>
       <Field label="Name" value={name} onChangeText={setName} maxLength={60} />
       <View style={styles.row}>
-        <Field label="Price USD / month" keyboardType="decimal-pad" value={price} onChangeText={setPrice} />
+        <Field label="Price ₹ / month (before GST)" keyboardType="number-pad" value={price} onChangeText={setPrice} />
         {plan.kind === 'plan' ? <Field label="MT5" keyboardType="number-pad" value={mt5} onChangeText={setMt5} /> : null}
         {plan.kind === 'plan' ? <Field label="Strategies" keyboardType="number-pad" value={strategies} onChangeText={setStrategies} /> : null}
       </View>

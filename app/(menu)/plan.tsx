@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Picker } from '@react-native-picker/picker';
 import * as WebBrowser from 'expo-web-browser';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -25,6 +26,8 @@ import {
   type PaymentMode,
 } from '@/lib/billing';
 import { invalidatePlanAccess, isPlanFeature, PLAN_FEATURE_LABELS } from '@/lib/plan-access';
+import { payWithRazorpay } from '@/lib/razorpay-checkout';
+import { GST_STATES, gstBuyerProblem, loadGstBuyer, saveGstBuyer, type GstBuyer } from '@/lib/gst';
 
 export default function PlanScreen() {
   const styles = useThemedStyles(createStyles);
@@ -40,6 +43,17 @@ export default function PlanScreen() {
   const [mine, setMine] = useState<ManualPaymentRow[]>([]);
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [gstBuyer, setGstBuyer] = useState<GstBuyer>({ stateCode: '', gstin: '' });
+
+  useEffect(() => {
+    void loadGstBuyer().then(setGstBuyer);
+  }, []);
+
+  function updateGstBuyer(next: GstBuyer) {
+    setGstBuyer(next);
+    saveGstBuyer(next);
+  }
   const [busy, setBusy] = useState('');
   const [manualPlan, setManualPlan] = useState<{ id: string; name: string } | null>(null);
 
@@ -78,11 +92,53 @@ export default function PlanScreen() {
   const gateway = paymentMode?.activeGateway ?? paymentMode?.mode ?? 'manual';
   const currentId = usage?.planId ?? 'starter';
   const pending = mine.find((r) => r.status === 'pending');
+  const gstOn = Boolean(paymentMode?.gst?.enabled);
+  const gstSuffix = gstOn ? ` + ${paymentMode?.gst?.ratePercent ?? 18}% GST` : '';
+
+  /** While GST is on the API needs the buyer's state; check it before any payment starts. */
+  function gstReady(): boolean {
+    if (!gstOn) return true;
+    const problem = gstBuyerProblem(gstBuyer);
+    if (problem) {
+      setError(problem);
+      return false;
+    }
+    return true;
+  }
+
+  async function buyWithRazorpay(planId: string) {
+    if (!token) return;
+    setError('');
+    setNotice('');
+    if (!gstReady()) return;
+    setBusy(planId);
+    try {
+      const outcome = await payWithRazorpay(token, planId, gstOn ? gstBuyer : null);
+      if (outcome.status === 'paid') {
+        setNotice(outcome.message);
+      } else if (outcome.status === 'cancelled') {
+        setError('Payment cancelled. Your plan was not changed.');
+      } else {
+        setError(outcome.message);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not start the payment.');
+    } finally {
+      setBusy('');
+    }
+  }
 
   async function selectPlan(planId: string) {
     if (!token) return;
+    // Razorpay sells every priced plan and add-on, through the in-app browser.
+    if (gateway === 'razorpay') {
+      await buyWithRazorpay(planId);
+      return;
+    }
     // Manual UPI sells every plan; card gateways sell only the original three.
     if (gateway === 'manual' || !LEGACY_PLAN_IDS.includes(planId)) {
+      if (!gstReady()) return;
       const plan = plans.find((p) => p.id === planId);
       setManualPlan({ id: planId, name: plan?.name ?? planId });
       return;
@@ -150,6 +206,7 @@ export default function PlanScreen() {
       ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
       <Card>
         <Text style={styles.planName}>{usage?.owner ? 'Owner account' : (usage?.plan?.name ?? '—')}</Text>
@@ -176,6 +233,13 @@ export default function PlanScreen() {
               {a.source === 'trial' ? ' (free trial)' : ''} until {new Date(a.currentPeriodEnd).toLocaleString()}
             </Text>
           ))}
+        {(subscription?.addons ?? [])
+          .filter((a) => a.paused)
+          .map((a) => (
+            <Text key={`${a.planId}-paused`} style={styles.meta}>
+              + {a.name} paused · {a.pausedDaysLeft} day(s) left, resumes when your plan is active
+            </Text>
+          ))}
         {pending ? (
           <Text style={styles.pending}>
             Pending UPI · {pending.planId.toUpperCase()} · UTR {pending.utr}
@@ -185,14 +249,52 @@ export default function PlanScreen() {
         {paymentMode?.note ? <Text style={styles.hintSmall}>{paymentMode.note}</Text> : null}
       </Card>
 
+      {gstOn && !usage?.owner ? (
+        <Card>
+          <Text style={styles.cardTitle}>GST details</Text>
+          <Text style={styles.hintSmall}>
+            Prices are before GST. {paymentMode?.gst?.ratePercent}% GST is added at checkout; your state decides CGST + SGST
+            or IGST. Add your GSTIN for a business (B2B) invoice.
+          </Text>
+          <Text style={styles.label}>Your state</Text>
+          <View style={styles.pickerWrap}>
+            <Picker
+              selectedValue={gstBuyer.stateCode}
+              onValueChange={(v) => updateGstBuyer({ ...gstBuyer, stateCode: String(v) })}
+              style={styles.picker}
+            >
+              <Picker.Item label="Select state" value="" />
+              {GST_STATES.map((s) => (
+                <Picker.Item key={s.code} label={s.name} value={s.code} />
+              ))}
+            </Picker>
+          </View>
+          <Text style={styles.label}>GSTIN (optional)</Text>
+          <TextInput
+            style={styles.input}
+            value={gstBuyer.gstin}
+            autoCapitalize="characters"
+            maxLength={15}
+            placeholder="For a B2B invoice"
+            placeholderTextColor="#6b7a76"
+            onChangeText={(text) => {
+              const gstin = text.toUpperCase();
+              const code = gstin.slice(0, 2);
+              updateGstBuyer({ gstin, stateCode: GST_STATES.some((s) => s.code === code) ? code : gstBuyer.stateCode });
+            }}
+          />
+        </Card>
+      ) : null}
+
       {plans.map((plan) => (
         <Card key={plan.id}>
           {plan.highlighted ? <Text style={styles.ribbon}>Popular</Text> : null}
           <Text style={styles.cardTitle}>{plan.name}</Text>
           <Text style={styles.price}>
-            ${plan.priceMonthlyUsd}
+            ₹{plan.priceMonthlyInr.toLocaleString('en-IN')}
             <Text style={styles.per}>
               {plan.periodType === 'market_days' ? ` / ${plan.marketDaysInPeriod ?? 10} market days` : ' / month'}
+              {gstSuffix}
             </Text>
           </Text>
           <Text style={styles.limits}>
@@ -204,7 +306,15 @@ export default function PlanScreen() {
             </Text>
           ))}
           <PrimaryButton
-            label={currentId === plan.id ? 'Current plan' : plan.priceMonthlyUsd === 0 ? 'Included' : `Choose ${plan.name}`}
+            label={
+              currentId === plan.id
+                ? 'Current plan'
+                : plan.priceMonthlyInr === 0
+                  ? 'Included'
+                  : gateway === 'razorpay'
+                    ? `Pay for ${plan.name}`
+                    : `Choose ${plan.name}`
+            }
             onPress={() => void selectPlan(plan.id)}
             disabled={busy === plan.id || currentId === plan.id || Boolean(pending && plan.id !== 'starter')}
             loading={busy === plan.id}
@@ -213,14 +323,21 @@ export default function PlanScreen() {
       ))}
 
       {addons.length > 0 ? <Text style={styles.section}>Add-ons</Text> : null}
+      {addons.length > 0 && subscription && !subscription.planActive ? (
+        <Text style={styles.hintSmall}>
+          Add-ons work only with an active paid plan (the free trial does not count). Choose a plan above first.
+        </Text>
+      ) : null}
       {addons.map((addon) => {
         const owned = (subscription?.addons ?? []).find((a) => a.planId === addon.id && a.active);
+        const paused = (subscription?.addons ?? []).find((a) => a.planId === addon.id && a.paused);
+        const needsPlan = Boolean(subscription) && !subscription?.planActive;
         return (
           <Card key={addon.id}>
             <Text style={styles.cardTitle}>{addon.name}</Text>
             <Text style={styles.price}>
-              ${addon.priceMonthlyUsd}
-              <Text style={styles.per}> / month</Text>
+              ₹{addon.priceMonthlyInr.toLocaleString('en-IN')}
+              <Text style={styles.per}> / month{gstSuffix}</Text>
             </Text>
             {addon.features.map((f) => (
               <Text key={f} style={styles.feature}>
@@ -233,11 +350,23 @@ export default function PlanScreen() {
                 {owned.source === 'trial' ? ' (trial)' : ''}
               </Text>
             ) : null}
-            <PrimaryButton
-              label={gateway !== 'manual' ? 'UPI payments only' : owned ? 'Extend 1 month (UPI)' : 'Add with UPI'}
-              onPress={() => setManualPlan({ id: addon.id, name: addon.name })}
-              disabled={gateway !== 'manual' || Boolean(pending)}
-            />
+            {paused ? <Text style={styles.pending}>Paused · {paused.pausedDaysLeft} day(s) left</Text> : null}
+            {needsPlan ? (
+              <PrimaryButton label="Needs a paid plan" onPress={() => undefined} disabled />
+            ) : gateway === 'razorpay' ? (
+              <PrimaryButton
+                label={owned || paused ? 'Extend 1 month' : 'Add now'}
+                onPress={() => void buyWithRazorpay(addon.id)}
+                disabled={busy === addon.id || Boolean(pending)}
+                loading={busy === addon.id}
+              />
+            ) : (
+              <PrimaryButton
+                label={gateway !== 'manual' ? 'UPI payments only' : owned || paused ? 'Extend 1 month (UPI)' : 'Add with UPI'}
+                onPress={() => gstReady() && setManualPlan({ id: addon.id, name: addon.name })}
+                disabled={gateway !== 'manual' || Boolean(pending)}
+              />
+            )}
           </Card>
         );
       })}
@@ -302,6 +431,7 @@ export default function PlanScreen() {
         planName={manualPlan?.name ?? 'Plan'}
         onClose={() => setManualPlan(null)}
         onSubmitted={() => void load()}
+        gstBuyer={gstOn ? gstBuyer : null}
       />
     </Screen>
   );
@@ -316,6 +446,19 @@ function createStyles(theme: ThemeColors) {
   mode: { color: theme.quiet, fontSize: 11, marginTop: 8 },
   hintSmall: { color: theme.muted, fontSize: 11, lineHeight: 16, marginTop: 4 },
   error: { color: theme.red, marginBottom: 8 },
+  notice: { color: theme.mint, marginBottom: 8, fontWeight: '600' },
+  label: { color: theme.muted, fontSize: 12, marginTop: 8, marginBottom: 4 },
+  input: {
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: theme.text,
+    fontSize: 14,
+  },
+  pickerWrap: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, overflow: 'hidden' },
+  picker: { color: theme.text },
   ribbon: { color: theme.mint, fontSize: 10, fontWeight: '700', marginBottom: 4 },
   cardTitle: { color: theme.text, fontSize: 16, fontWeight: '700' },
   price: { color: theme.text, fontSize: 22, fontWeight: '700' },

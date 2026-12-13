@@ -10,6 +10,7 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { isCandlestickCatalogEntry } from '@/lib/candlestick-strategies';
 import { priceDifferenceToPips } from '@/lib/pip-calculation';
+import { TipLabel } from '@/components/InfoTip';
 
 
 type BrokerAccount = { id: string; brokerName: string; connectionStatus: string };
@@ -211,7 +212,7 @@ export default function BacktestScreen() {
         <Text style={styles.label}>Pips: XAUUSD 0.1 · JPY 0.01 · other 0.0001 per pip. USD P/L unchanged.</Text>
         <Text style={styles.label}>Lots</Text>
         <TextInput value={lots} onChangeText={setLots} keyboardType="decimal-pad" style={styles.input} />
-        <Text style={styles.label}>Profit protection</Text>
+        <TipLabel k="ppMain" style={styles.label}>Profit protection</TipLabel>
         <View style={styles.pickerWrap}>
           <Picker selectedValue={protectionMode} onValueChange={(value) => {
             const mode = value as 'OFF' | 'AUTO' | 'TELEGRAM';
@@ -226,23 +227,23 @@ export default function BacktestScreen() {
         </View>
         {protectionMode !== 'OFF' ? (
           <>
-            <Text style={styles.label}>{protectionMode === 'AUTO' ? 'Minimum peak (% of initial SL risk)' : 'Minimum peak (price points)'}</Text>
+            <TipLabel k="ppMinPeak" style={styles.label}>{protectionMode === 'AUTO' ? 'Minimum peak (% of initial SL risk)' : 'Minimum peak (price points)'}</TipLabel>
             <TextInput value={protectionMode === 'AUTO' ? minRiskPct : minPeakPoints} onChangeText={protectionMode === 'AUTO' ? setMinRiskPct : setMinPeakPoints} keyboardType="decimal-pad" style={styles.input} />
-            <Text style={styles.label}>First retrace %</Text>
+            <TipLabel k="ppBookRetrace" style={styles.label}>First retrace %</TipLabel>
             <TextInput value={retracePct} onChangeText={setRetracePct} keyboardType="number-pad" style={styles.input} />
-            <Text style={styles.label}>Close lots %</Text>
+            <TipLabel k="ppBookVolume" style={styles.label}>Close lots %</TipLabel>
             <TextInput value={bookPct} onChangeText={setBookPct} keyboardType="number-pad" style={styles.input} />
             {protectionMode === 'TELEGRAM' ? (
               <>
-                <Text style={styles.label}>Full close retrace % (0 = off)</Text>
+                <TipLabel k="ppFullRetrace" style={styles.label}>Full close retrace % (0 = off)</TipLabel>
                 <TextInput value={fullCloseRetracePct} onChangeText={setFullCloseRetracePct} keyboardType="number-pad" style={styles.input} />
-                <Text style={styles.label}>Re-entry</Text>
+                <TipLabel k="ppReentry" style={styles.label}>Re-entry</TipLabel>
                 <Switch value={reEntryEnabled} onValueChange={setReEntryEnabled} />
                 {reEntryEnabled ? (
                   <>
-                    <Text style={styles.label}>Re-entry SL (price points)</Text>
+                    <TipLabel k="ppReentrySl" style={styles.label}>Re-entry SL (price points)</TipLabel>
                     <TextInput value={reEntrySlPoints} onChangeText={setReEntrySlPoints} keyboardType="decimal-pad" style={styles.input} />
-                    <Text style={styles.label}>Max re-entry cycles (0 = unlimited)</Text>
+                    <TipLabel k="ppMaxCycles" style={styles.label}>Max re-entry cycles (0 = unlimited)</TipLabel>
                     <TextInput value={maxCycles} onChangeText={setMaxCycles} keyboardType="number-pad" style={styles.input} />
                   </>
                 ) : null}

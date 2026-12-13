@@ -28,6 +28,7 @@ import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-lab
 import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib/volume-lots';
 import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 import { SymbolPicker } from '@/components/SymbolPicker';
+import { TipLabel } from '@/components/InfoTip';
 
 type BrokerAccount = {
   id: string;
@@ -614,7 +615,7 @@ export default function ManualTradeScreen() {
 
           <Card>
             <Text style={styles.sectionLabel}>Order</Text>
-            <Text style={styles.label}>Order type</Text>
+            <TipLabel k="mtOrderType" style={styles.label}>Order type</TipLabel>
             <View style={styles.pickerWrap}>
               <Picker
                 selectedValue={orderType}
