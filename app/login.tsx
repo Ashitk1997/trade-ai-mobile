@@ -28,22 +28,41 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const { signIn } = useAuth();
+  const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const { signIn, register } = useAuth();
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  /** Login: email or mobile number. Create account: email (optional when a mobile number is given). */
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [focused, setFocused] = useState<'email' | 'password' | null>(null);
+  const [focused, setFocused] = useState<'email' | 'phone' | 'password' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const canSubmit = Boolean(email.trim() && password) && !busy;
+  const isRegister = mode === 'register';
+  const canSubmit = Boolean((isRegister ? email.trim() || phone.trim() : email.trim()) && password) && !busy;
+
+  function switchMode(next: 'login' | 'register') {
+    setMode(next);
+    setError('');
+  }
 
   async function onSubmit() {
     if (!canSubmit) return;
+    if (isRegister) {
+      const problem = passwordProblem(password);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     setBusy(true);
     setError('');
     try {
-      await signIn(email.trim(), password);
+      if (isRegister) await register({ email, phone, password });
+      else await signIn(email.trim(), password);
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
@@ -70,28 +89,74 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in with the same account you use on the web.</Text>
+          <View style={styles.tabs} accessibilityRole="tablist">
+            {(['login', 'register'] as const).map((m) => (
+              <Pressable
+                key={m}
+                onPress={() => switchMode(m)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: mode === m }}
+                style={[styles.tab, mode === m && { backgroundColor: colors.accent }]}
+              >
+                <Text style={[styles.tabText, mode === m && { color: colors.bg }]}>
+                  {m === 'login' ? 'Sign in' : 'Create account'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.title}>{isRegister ? 'Create your account' : 'Welcome back'}</Text>
+          <Text style={styles.subtitle}>
+            {isRegister
+              ? 'Use an email, a mobile number, or both. Your free trial starts right away.'
+              : 'Sign in with the same account you use on the web.'}
+          </Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{isRegister ? 'Email (optional if you add a mobile number)' : 'Email or mobile number'}</Text>
             <TextInput
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
               autoCorrect={false}
-              autoComplete="email"
+              autoComplete={isRegister ? 'email' : 'username'}
               keyboardType="email-address"
-              textContentType="emailAddress"
+              textContentType={isRegister ? 'emailAddress' : 'username'}
               returnKeyType="next"
-              onSubmitEditing={() => passwordRef.current?.focus()}
+              onSubmitEditing={() => (isRegister ? phoneRef.current?.focus() : passwordRef.current?.focus())}
               onFocus={() => setFocused('email')}
               onBlur={() => setFocused(null)}
-              placeholder="you@example.com"
+              placeholder={isRegister ? 'you@example.com' : 'you@example.com or 98765 43210'}
               placeholderTextColor={colors.quiet}
               style={[styles.input, focused === 'email' && styles.inputFocused]}
             />
           </View>
+
+          {isRegister ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Mobile number (optional if you add an email)</Text>
+              <View style={[styles.input, styles.passwordWrap, focused === 'phone' && styles.inputFocused]}>
+                <Text style={styles.prefix}>+91</Text>
+                <TextInput
+                  ref={phoneRef}
+                  value={phone}
+                  onChangeText={setPhone}
+                  autoComplete="tel"
+                  keyboardType="phone-pad"
+                  textContentType="telephoneNumber"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                  onFocus={() => setFocused('phone')}
+                  onBlur={() => setFocused(null)}
+                  placeholder="98765 43210"
+                  placeholderTextColor={colors.quiet}
+                  maxLength={24}
+                  style={styles.passwordInput}
+                />
+              </View>
+              <Text style={styles.hint}>Another country? Type the number with + and its code.</Text>
+            </View>
+          ) : null}
 
           <View style={styles.field}>
             <Text style={styles.label}>Password</Text>
@@ -102,13 +167,13 @@ export default function LoginScreen() {
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
-                autoComplete="password"
-                textContentType="password"
+                autoComplete={isRegister ? 'new-password' : 'password'}
+                textContentType={isRegister ? 'newPassword' : 'password'}
                 returnKeyType="go"
                 onSubmitEditing={() => void onSubmit()}
                 onFocus={() => setFocused('password')}
                 onBlur={() => setFocused(null)}
-                placeholder="••••••••"
+                placeholder={isRegister ? '6+ characters' : '••••••••'}
                 placeholderTextColor={colors.quiet}
                 style={styles.passwordInput}
               />
@@ -121,6 +186,9 @@ export default function LoginScreen() {
                 <Text style={styles.toggle}>{showPassword ? 'Hide' : 'Show'}</Text>
               </Pressable>
             </View>
+            {isRegister ? (
+              <Text style={styles.hint}>At least 6 characters with upper and lower case letters, a number and a symbol.</Text>
+            ) : null}
           </View>
 
           {error ? (
@@ -140,9 +208,16 @@ export default function LoginScreen() {
               pressed && canSubmit && styles.buttonPressed,
             ]}
           >
-            {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={[styles.buttonText, { color: colors.bg }]}>Sign in</Text>}
+            {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={[styles.buttonText, { color: colors.bg }]}>{isRegister ? 'Create account' : 'Sign in'}</Text>}
           </Pressable>
         </View>
+
+        <Pressable onPress={() => switchMode(isRegister ? 'login' : 'register')} hitSlop={8} style={styles.switchLink}>
+          <Text style={styles.switchText}>
+            {isRegister ? 'Already have an account? ' : 'New here? '}
+            <Text style={{ color: colors.accent, fontWeight: '700' }}>{isRegister ? 'Sign in' : 'Create an account'}</Text>
+          </Text>
+        </Pressable>
 
         <Text style={styles.footer}>
           App {getAppVersionLabel()}
@@ -152,6 +227,15 @@ export default function LoginScreen() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
+}
+
+/** Same rule as the API (RegisterDto), checked here so the customer sees it before sending. */
+function passwordProblem(password: string): string | null {
+  if (password.length < 6) return 'Password must be at least 6 characters.';
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z\d]/.test(password)) {
+    return 'Password must include upper and lower case letters, a number and a symbol.';
+  }
+  return null;
 }
 
 function createStyles(theme: ThemeColors) {
@@ -220,6 +304,13 @@ function createStyles(theme: ThemeColors) {
     buttonDisabled: { opacity: 0.45 },
     buttonPressed: { opacity: 0.85 },
     buttonText: { fontSize: 16, fontWeight: '700' },
+    tabs: { flexDirection: 'row', backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.line, padding: 3 },
+    tab: { flex: 1, borderRadius: 9, paddingVertical: 9, alignItems: 'center' },
+    tabText: { color: theme.muted, fontSize: 13, fontWeight: '700' },
+    prefix: { color: theme.muted, fontSize: 15, paddingRight: 8, marginRight: 8, borderRightWidth: 1, borderRightColor: theme.line },
+    hint: { color: theme.quiet, fontSize: 11, lineHeight: 15 },
+    switchLink: { marginTop: 18 },
+    switchText: { color: theme.muted, fontSize: 13, textAlign: 'center' },
     footer: { color: theme.quiet, fontSize: 11, textAlign: 'center', marginTop: 22, lineHeight: 16 },
   });
 }

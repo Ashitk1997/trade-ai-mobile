@@ -13,6 +13,7 @@ import '@/lib/background-notification-task';
 import { AuthGate } from '@/components/AuthGate';
 import { BrandedBootScreen } from '@/components/BrandedBootScreen';
 import { AuthProvider } from '@/context/AuthContext';
+import { AppLanguageProvider } from '@/context/AppLanguageContext';
 import { NotificationUnreadProvider } from '@/context/NotificationUnreadContext';
 import { PushNotificationBootstrap } from '@/components/PushNotificationBootstrap';
 import { AppThemeProvider, useAppTheme } from '@/context/AppThemeContext';
@@ -111,12 +112,14 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
+        <AppLanguageProvider>
         <NotificationUnreadProvider>
           <AppThemeProvider>
             <PushNotificationBootstrap />
             <ThemedNavigator />
           </AppThemeProvider>
         </NotificationUnreadProvider>
+        </AppLanguageProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

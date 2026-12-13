@@ -18,6 +18,7 @@ import type { ManualPaymentQuote, ManualPaymentRow } from '@/lib/billing';
 import { PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
+import { gstBuyerBody, type GstBuyer } from '@/lib/gst';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 
@@ -27,7 +28,9 @@ export function ManualPaymentModal({
   planName,
   onClose,
   onSubmitted,
+  gstBuyer,
 }: {
+  gstBuyer?: GstBuyer | null;
   visible: boolean;
   planId: string;
   planName: string;
@@ -51,7 +54,7 @@ export function ManualPaymentModal({
     setError('');
     try {
       const [q, mine] = await Promise.all([
-        apiFetch<ManualPaymentQuote>(`/billing/manual-payment/quote?planId=${encodeURIComponent(planId)}`, { token }),
+        apiFetch<ManualPaymentQuote>(`/billing/manual-payment/quote?${quoteQuery(planId, gstBuyer)}`, { token }),
         apiFetch<ManualPaymentRow[]>('/billing/manual-payment/mine', { token, skipLoader: true }),
       ]);
       setQuote(q);
@@ -60,7 +63,7 @@ export function ManualPaymentModal({
       setQuote(null);
       setError(e instanceof ApiError ? e.message : 'Could not load UPI QR.');
     }
-  }, [planId, token, visible]);
+  }, [planId, token, visible, gstBuyer]);
 
   useEffect(() => {
     if (visible) void load();
@@ -112,7 +115,13 @@ export function ManualPaymentModal({
       await apiFetch('/billing/manual-payment/submit', {
         method: 'POST',
         token,
-        body: JSON.stringify({ planId, payerName: payerName.trim(), utr: utr.trim(), screenshotDataUrl }),
+        body: JSON.stringify({
+          planId,
+          payerName: payerName.trim(),
+          utr: utr.trim(),
+          screenshotDataUrl,
+          ...gstBuyerBody(gstBuyer),
+        }),
       });
       onSubmitted();
       onClose();
@@ -150,7 +159,10 @@ export function ManualPaymentModal({
               ))}
               <Image source={{ uri: quote.qrDataUrl }} style={styles.qr} accessibilityLabel="UPI QR code" />
               <Text style={styles.amount}>
-                ₹{quote.amountInr.toLocaleString('en-IN')} ({quote.amountUsd} USD)
+                ₹{quote.amountInr.toLocaleString('en-IN')}
+                {quote.tax
+                  ? ` (₹${quote.tax.taxableInr.toLocaleString('en-IN')} + ${quote.tax.ratePercent}% GST ₹${quote.tax.totalTaxInr.toLocaleString('en-IN')})`
+                  : ''}
               </Text>
               <Text style={styles.meta}>
                 {quote.payeeName} · {quote.upiIdMasked}
@@ -215,4 +227,11 @@ function createStyles(theme: ThemeColors) {
   note: { color: theme.mint, fontSize: 12 },
   error: { color: theme.red, fontSize: 13, marginTop: 8 },
   });
+}
+
+function quoteQuery(planId: string, buyer?: GstBuyer | null): string {
+  const params = new URLSearchParams({ planId });
+  if (buyer?.stateCode) params.set('state', buyer.stateCode);
+  if (buyer?.gstin.trim()) params.set('gstin', buyer.gstin.trim().toUpperCase());
+  return params.toString();
 }

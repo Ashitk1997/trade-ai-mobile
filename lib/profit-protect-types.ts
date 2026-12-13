@@ -7,6 +7,10 @@ export type LossGuardSettings = {
   bufferPips?: number;
   bufferUsdPer001?: number;
   reEntryDelaySec?: number;
+  /** Re-enter early (before price is back past the exit) when the owner's Fusion score agrees. */
+  aiReentry?: boolean;
+  aiReentrySlPoints?: number;
+  aiReentryMinScore?: number;
 };
 export type LossGuardForm = {
   enabled: boolean;
@@ -14,6 +18,9 @@ export type LossGuardForm = {
   bufferPips: string;
   bufferUsd: string;
   reEntryDelaySec: string;
+  aiReentry: boolean;
+  aiSlPoints: string;
+  aiMinScore: string;
 };
 export const EMPTY_LOSS_GUARD_FORM: LossGuardForm = {
   enabled: false,
@@ -21,6 +28,9 @@ export const EMPTY_LOSS_GUARD_FORM: LossGuardForm = {
   bufferPips: '30',
   bufferUsd: '1',
   reEntryDelaySec: '10',
+  aiReentry: false,
+  aiSlPoints: '5',
+  aiMinScore: '5',
 };
 
 export function lossGuardToForm(raw?: LossGuardSettings | null): LossGuardForm {
@@ -33,6 +43,9 @@ export function lossGuardToForm(raw?: LossGuardSettings | null): LossGuardForm {
     bufferPips: String(raw.bufferPips ?? 30),
     bufferUsd: String(raw.bufferUsdPer001 ?? 1),
     reEntryDelaySec: String(raw.reEntryDelaySec ?? 10),
+    aiReentry: Boolean(raw.aiReentry),
+    aiSlPoints: String(raw.aiReentrySlPoints ?? 5),
+    aiMinScore: String(raw.aiReentryMinScore ?? 5),
   };
 }
 
@@ -40,12 +53,17 @@ export function lossGuardFromForm(form: LossGuardForm): LossGuardSettings {
   const pips = Number.parseFloat(form.bufferPips);
   const usd = Number.parseFloat(form.bufferUsd);
   const delay = Number.parseInt(form.reEntryDelaySec, 10);
+  const aiSl = Number.parseFloat(form.aiSlPoints);
+  const aiScore = Number.parseFloat(form.aiMinScore);
   return {
     enabled: form.enabled,
     bufferMode: form.bufferMode,
     bufferPips: Number.isFinite(pips) ? Math.min(100000, Math.max(1, pips)) : 30,
     bufferUsdPer001: Number.isFinite(usd) && usd > 0 ? Math.min(100000, Math.max(0.01, Math.round(usd * 100) / 100)) : 1,
     reEntryDelaySec: Number.isFinite(delay) ? Math.min(600, Math.max(3, delay)) : 10,
+    aiReentry: form.aiReentry,
+    aiReentrySlPoints: Number.isFinite(aiSl) && aiSl > 0 ? Math.min(5000, Math.max(0.1, aiSl)) : 5,
+    aiReentryMinScore: Number.isFinite(aiScore) ? Math.min(10, Math.max(1, aiScore)) : 5,
   };
 }
 

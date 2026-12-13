@@ -7,6 +7,7 @@ import { Card, PrimaryButton } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import {
+  changeEmail,
   changePassword,
   EMPTY_PROFILE_FORM,
   fetchProfile,
@@ -32,7 +33,7 @@ const FIELDS: { key: keyof ProfileForm; label: string; placeholder: string; keyb
 
 /** Photo, personal details and password for the signed-in user (mobile Profile screen). */
 export function ProfileDetailsCard() {
-  const { token, user } = useAuth();
+  const { token, user, adoptToken } = useAuth();
   const { colors } = useAppTheme();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [form, setForm] = useState<ProfileForm>(EMPTY_PROFILE_FORM);
@@ -44,6 +45,9 @@ export function ProfileDetailsCard() {
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [pwBusy, setPwBusy] = useState(false);
   const [pwNote, setPwNote] = useState<Note>(null);
+  const [em, setEm] = useState({ email: '', password: '' });
+  const [emBusy, setEmBusy] = useState(false);
+  const [emNote, setEmNote] = useState<Note>(null);
 
   const apply = useCallback((p: UserProfile) => {
     setProfile(p);
@@ -140,6 +144,28 @@ export function ProfileDetailsCard() {
     }
   }
 
+  /** Empty email + password removes it (only offered when a mobile number is on the account). */
+  async function submitEmail() {
+    setEmNote(null);
+    setEmBusy(true);
+    try {
+      const result = await changeEmail(token, em.email.trim(), em.password);
+      setProfile(result.profile);
+      setEm({ email: '', password: '' });
+      await adoptToken(result.accessToken);
+      setEmNote({
+        tone: 'ok',
+        text: result.profile.email
+          ? `Email saved. You can now sign in with ${result.profile.email}.`
+          : 'Email removed. Sign in with your mobile number.',
+      });
+    } catch (e) {
+      setEmNote({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not change the email.' });
+    } finally {
+      setEmBusy(false);
+    }
+  }
+
   const noteView = (n: Note) =>
     n ? <Text style={[styles.note, { color: n.tone === 'ok' ? colors.accent : colors.danger }]}>{n.text}</Text> : null;
   const input = { borderColor: colors.line, color: colors.text, backgroundColor: colors.bg };
@@ -163,8 +189,10 @@ export function ProfileDetailsCard() {
             </View>
           </Pressable>
           <View style={styles.heroText}>
-            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{profile.fullName || profile.email.split('@')[0]}</Text>
-            <Text style={[styles.email, { color: colors.muted }]} numberOfLines={1}>{profile.email}</Text>
+            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{profile.fullName || (profile.email ? profile.email.split('@')[0] : profile.phone)}</Text>
+            <Text style={[styles.email, { color: colors.muted }]} numberOfLines={1}>
+              {[profile.email, profile.phone].filter(Boolean).join(' · ')}
+            </Text>
             {profile.createdAt ? <Text style={[styles.meta, { color: colors.quiet }]}>Joined {new Date(profile.createdAt).toLocaleDateString()}</Text> : null}
           </View>
         </View>
@@ -192,12 +220,49 @@ export function ProfileDetailsCard() {
             />
           </View>
         ))}
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.muted }]}>Email (used to sign in)</Text>
-          <TextInput value={profile.email} editable={false} style={[styles.input, input, { opacity: 0.6 }]} />
-        </View>
         {noteView(note)}
         <PrimaryButton label="Save changes" onPress={() => void save()} disabled={!dirty || saving} loading={saving} />
+      </Card>
+
+      <Card>
+        <Text style={[styles.section, { color: colors.text }]}>{profile.email ? 'Change email' : 'Add email'}</Text>
+        <Text style={[styles.meta, { color: colors.quiet }]}>
+          {profile.email
+            ? `Current email: ${profile.email}. You sign in with your email or mobile number.`
+            : 'Your account has no email yet. Add one to sign in with it and to get invoices by email.'}
+        </Text>
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.muted }]}>{profile.email ? 'New email' : 'Email'}</Text>
+          <TextInput
+            value={em.email}
+            onChangeText={(v) => setEm({ ...em, email: v })}
+            placeholder="you@example.com"
+            placeholderTextColor={colors.quiet}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[styles.input, input]}
+          />
+        </View>
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.muted }]}>Current password</Text>
+          <TextInput value={em.password} onChangeText={(v) => setEm({ ...em, password: v })} secureTextEntry autoCapitalize="none" autoCorrect={false} style={[styles.input, input]} />
+        </View>
+        {noteView(emNote)}
+        <PrimaryButton
+          label={profile.email ? 'Change email' : 'Add email'}
+          onPress={() => void submitEmail()}
+          disabled={emBusy || !em.email.trim() || !em.password}
+          loading={emBusy}
+        />
+        {profile.email && profile.phone ? (
+          <PrimaryButton
+            label="Remove email"
+            variant="danger"
+            onPress={() => void submitEmail()}
+            disabled={emBusy || !em.password || Boolean(em.email.trim())}
+          />
+        ) : null}
       </Card>
 
       <Card>
@@ -208,7 +273,7 @@ export function ProfileDetailsCard() {
             <TextInput value={pw[key]} onChangeText={(v) => setPw({ ...pw, [key]: v })} secureTextEntry autoCapitalize="none" autoCorrect={false} style={[styles.input, input]} />
           </View>
         ))}
-        <Text style={[styles.meta, { color: colors.quiet }]}>At least 12 characters with upper and lower case letters, a number and a symbol.</Text>
+        <Text style={[styles.meta, { color: colors.quiet }]}>At least 6 characters with upper and lower case letters, a number and a symbol.</Text>
         {noteView(pwNote)}
         <PrimaryButton label="Change password" onPress={() => void submitPassword()} disabled={pwBusy || !pw.current || !pw.next || !pw.confirm} loading={pwBusy} />
       </Card>

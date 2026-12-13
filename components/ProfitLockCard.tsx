@@ -6,6 +6,7 @@ import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { ApiError, apiFetch } from '@/lib/api';
+import { TipLabel } from '@/components/InfoTip';
 
 export type ProfitLockGate = {
   istDay?: string;
@@ -114,7 +115,7 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
 
       <View style={styles.row}>
         <View style={styles.field}>
-          <Text style={styles.label}>Start (USD, 0 = off)</Text>
+          <TipLabel k="bkLockStart" style={styles.label}>Start (USD, 0 = off)</TipLabel>
           <TextInput
             value={start}
             onChangeText={setStart}
@@ -125,7 +126,7 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
           />
         </View>
         <View style={styles.field}>
-          <Text style={styles.label}>Give back (% of peak)</Text>
+          <TipLabel k="bkLockGiveback" style={styles.label}>Give back (% of peak)</TipLabel>
           <TextInput
             value={giveback}
             onChangeText={setGiveback}
@@ -137,7 +138,7 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
         </View>
       </View>
       <View style={styles.switchRow}>
-        <Text style={styles.switchLabel}>Keep trading after the lock (optional)</Text>
+        <TipLabel k="bkLockKeep" style={styles.switchLabel}>Keep trading after the lock (optional)</TipLabel>
         <Switch value={keepTrading} onValueChange={setKeepTrading} />
       </View>
       <Text style={styles.hint}>

@@ -17,6 +17,7 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
 import { LossGuardFields } from '@/components/LossGuardFields';
+import { TipLabel } from '@/components/InfoTip';
 import {
   EMPTY_LOSS_GUARD_FORM,
   lossGuardFromForm,
@@ -67,6 +68,9 @@ type AutoTradeSession = {
   lossGuardBufferMode?: 'pips' | 'usd';
   lossGuardBufferUsd?: number;
   lossGuardReEntryDelaySec?: number;
+  lossGuardAiReentry?: boolean;
+  lossGuardAiSlPoints?: number;
+  lossGuardAiMinScore?: number;
   enableCapitalGrowthMode?: boolean;
   lastError?: string;
   lastSignal?: string;
@@ -176,6 +180,9 @@ export default function AutoTradeScreen() {
             bufferPips: row.lossGuardBufferPips,
             bufferUsdPer001: row.lossGuardBufferUsd,
             reEntryDelaySec: row.lossGuardReEntryDelaySec,
+            aiReentry: row.lossGuardAiReentry,
+            aiReentrySlPoints: row.lossGuardAiSlPoints,
+            aiReentryMinScore: row.lossGuardAiMinScore,
           }),
         );
         setEnableCapitalGrowthMode(Boolean(row.enableCapitalGrowthMode));
@@ -226,6 +233,9 @@ export default function AutoTradeScreen() {
           lossGuardBufferMode: lg.bufferMode,
           lossGuardBufferUsd: lg.bufferUsdPer001,
           lossGuardReEntryDelaySec: lg.reEntryDelaySec,
+          lossGuardAiReentry: lg.aiReentry,
+          lossGuardAiSlPoints: lg.aiReentrySlPoints,
+          lossGuardAiMinScore: lg.aiReentryMinScore,
         };
       })(),
     }),
@@ -305,6 +315,9 @@ export default function AutoTradeScreen() {
       lossGuardBufferMode?: 'pips' | 'usd';
       lossGuardBufferUsd?: number;
       lossGuardReEntryDelaySec?: number;
+      lossGuardAiReentry?: boolean;
+      lossGuardAiSlPoints?: number;
+      lossGuardAiMinScore?: number;
     },
   ) {
     return apiFetch<AutoTradeSession>('/auto-trade', {
@@ -557,7 +570,7 @@ export default function AutoTradeScreen() {
               </Picker>
             </View>
 
-            <Text style={styles.fieldLabel}>Volume (lots; pyramid base, add-ons decrease by broker step)</Text>
+            <TipLabel k="atVolume" style={styles.fieldLabel}>Volume (lots; pyramid base, add-ons decrease by broker step)</TipLabel>
             <TextInput
               style={styles.input}
               value={String(volume)}
@@ -570,7 +583,7 @@ export default function AutoTradeScreen() {
             {showTrailPyramid ? (
               <>
                 <View style={styles.switchRow}>
-                  <Text style={styles.label}>Enable pyramid entries</Text>
+                  <TipLabel k="atPyramid" style={styles.label}>Enable pyramid entries</TipLabel>
                   <Switch
                     value={enablePyramidLayers}
                     onValueChange={setEnablePyramidLayers}
@@ -578,7 +591,7 @@ export default function AutoTradeScreen() {
                     thumbColor={enablePyramidLayers ? colors.mint : colors.quiet}
                   />
                 </View>
-                <Text style={styles.fieldLabel}>Maximum layers including first entry (1–10)</Text>
+                <TipLabel k="atMaxLayers" style={styles.fieldLabel}>Maximum layers including first entry (1–10)</TipLabel>
                 <TextInput
                   style={styles.input}
                   value={pyramidMaxLayers}
@@ -588,7 +601,7 @@ export default function AutoTradeScreen() {
                   placeholder="10"
                   placeholderTextColor={colors.quiet}
                 />
-                <Text style={styles.fieldLabel}>Add next layer after (points)</Text>
+                <TipLabel k="atLayerStep" style={styles.fieldLabel}>Add next layer after (points)</TipLabel>
                 <TextInput
                   style={styles.input}
                   value={pyramidStepPoints}
@@ -601,7 +614,7 @@ export default function AutoTradeScreen() {
               </>
             ) : null}
 
-            <Text style={styles.label}>Run mode (when you Start this account)</Text>
+            <TipLabel k="atRunMode" style={styles.label}>Run mode (when you Start this account)</TipLabel>
             <View style={styles.modeRow}>
               {(['trade', 'telegram', 'both'] as const).map((mode) => (
                 <Pressable
@@ -629,7 +642,7 @@ export default function AutoTradeScreen() {
           <Text style={styles.sectionTitle}>Exits & profit protect</Text>
           <Card>
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Backtest exits (peak trail SL)</Text>
+              <TipLabel k="atTrailing" style={styles.label}>Backtest exits (peak trail SL)</TipLabel>
               <Switch
                 value={enableTargetTrailing}
                 onValueChange={(v) => {
@@ -640,7 +653,7 @@ export default function AutoTradeScreen() {
                 thumbColor={enableTargetTrailing ? colors.mint : colors.quiet}
               />
             </View>
-            <Text style={styles.fieldLabel}>Wick high — lock % (e.g. 70)</Text>
+            <TipLabel k="atTrailLock" style={styles.fieldLabel}>Wick high — lock % (e.g. 70)</TipLabel>
             <TextInput
               style={styles.input}
               value={trailPeakLockPct}
@@ -650,7 +663,7 @@ export default function AutoTradeScreen() {
               placeholder="70"
               placeholderTextColor={colors.quiet}
             />
-            <Text style={styles.fieldLabel}>Min profit lock (pts, e.g. 1)</Text>
+            <TipLabel k="atMinBook" style={styles.fieldLabel}>Min profit lock (pts, e.g. 1)</TipLabel>
             <TextInput
               style={styles.input}
               value={trailMinProfitLockPoints}
@@ -661,7 +674,7 @@ export default function AutoTradeScreen() {
               placeholderTextColor={colors.quiet}
             />
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Retrace partial close</Text>
+              <TipLabel k="ppMain" style={styles.label}>Retrace partial close</TipLabel>
               <Switch
                 value={enableProfitProtect}
                 onValueChange={setEnableProfitProtect}
@@ -670,7 +683,7 @@ export default function AutoTradeScreen() {
                 thumbColor={enableProfitProtect ? colors.mint : colors.quiet}
               />
             </View>
-            <Text style={styles.fieldLabel}>Profit protect min (pts)</Text>
+            <TipLabel k="ppMinPeak" style={styles.fieldLabel}>Profit protect min (pts)</TipLabel>
             <TextInput
               style={styles.input}
               value={profitProtectMinPoints}
@@ -679,7 +692,7 @@ export default function AutoTradeScreen() {
               editable={enableProfitProtect && !enableTargetTrailing}
               placeholderTextColor={colors.quiet}
             />
-            <Text style={styles.fieldLabel}>Retrace % (trigger)</Text>
+            <TipLabel k="ppBookRetrace" style={styles.fieldLabel}>Retrace % (trigger)</TipLabel>
             <TextInput
               style={styles.input}
               value={profitProtectRetracePct}
@@ -688,7 +701,7 @@ export default function AutoTradeScreen() {
               editable={enableProfitProtect && !enableTargetTrailing}
               placeholderTextColor={colors.quiet}
             />
-            <Text style={styles.fieldLabel}>Book % (lots)</Text>
+            <TipLabel k="ppBookVolume" style={styles.fieldLabel}>Book % (lots)</TipLabel>
             <TextInput
               style={styles.input}
               value={profitProtectBookPct}

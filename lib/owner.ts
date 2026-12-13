@@ -75,7 +75,7 @@ export type OwnerPlan = {
   id: string;
   kind: 'plan' | 'addon';
   name: string;
-  priceMonthlyUsd: number;
+  priceMonthlyInr: number;
   mt5Accounts: number;
   strategies: number;
   periodType: 'market_days' | 'calendar_month';
