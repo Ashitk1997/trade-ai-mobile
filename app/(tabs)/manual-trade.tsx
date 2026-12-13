@@ -27,6 +27,7 @@ import {
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib/volume-lots';
 import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
+import { SymbolPicker } from '@/components/SymbolPicker';
 
 type BrokerAccount = {
   id: string;
@@ -628,15 +629,7 @@ export default function ManualTradeScreen() {
             <View style={styles.orderRow}>
               <View style={styles.orderCol}>
                 <Text style={styles.label}>Symbol</Text>
-                <TextInput
-                  style={styles.input}
-                  value={symbol}
-                  onChangeText={setSymbol}
-                  placeholder="XAUUSD"
-                  placeholderTextColor={colors.quiet}
-                  autoCapitalize="characters"
-                  maxLength={32}
-                />
+                <SymbolPicker inputStyle={styles.input} value={symbol} onChange={setSymbol} maxLength={32} />
               </View>
             </View>
             {needsPrice ? (

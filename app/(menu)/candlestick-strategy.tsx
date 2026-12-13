@@ -10,6 +10,7 @@ import { apiFetch } from '@/lib/api';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { buildCandlestickConfigUpsertBody } from '@/lib/candlestick-strategies';
 import type { ThemeColors } from '@/constants/theme';
+import { SymbolPicker } from '@/components/SymbolPicker';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 type TelegramGroupRow = { chatId: string; title: string; enabled?: boolean; isOwnGroup?: boolean };
@@ -103,11 +104,12 @@ export default function CandlestickStrategyDetail() {
 
         <Card>
           <Text style={styles.label}>Symbol</Text>
-          <TextInput
-            style={styles.input}
+          <SymbolPicker
+            inputStyle={styles.input}
             value={config.symbol ?? 'XAUUSD'}
-            onChangeText={(v) => setConfig((c) => ({ ...c, symbol: v.toUpperCase() }))}
+            onChange={(v) => setConfig((c) => ({ ...c, symbol: v.toUpperCase() }))}
             onBlur={() => void save({ symbol: config.symbol })}
+            onPick={(symbol) => void save({ symbol })}
           />
           <Text style={styles.label}>Timeframe</Text>
           <View style={styles.pickerWrap}>

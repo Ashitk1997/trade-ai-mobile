@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { MySymbolsCard } from '@/components/MySymbolsCard';
 import { ProfileDetailsCard } from '@/components/ProfileDetailsCard';
 import { Card, Eyebrow, PrimaryButton, Screen, Title } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
@@ -62,6 +63,7 @@ export default function ProfileScreen() {
           <Text style={[styles.email, { color: colors.text }]}>User not signed in</Text>
         </Card>
       )}
+      {user ? <MySymbolsCard /> : null}
       {user?.id ? (
         <Card>
           <Text style={[styles.role, { color: colors.muted }]}>{user.role.replace('_', ' ')}</Text>
