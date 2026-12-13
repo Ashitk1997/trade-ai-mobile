@@ -14,6 +14,7 @@ import {
   removePositionRow,
   replacePositionRowsForAccount,
   upsertPositionRow,
+  positionAccountConnected,
 } from '@/lib/positions-merge';
 import { POSITIONS_WS_STALE_MS } from '@/lib/positions-poll';
 import { apiFetch } from '@/lib/api';
@@ -27,6 +28,8 @@ export type OpenPositionRow = {
   displayName?: string;
   brokerName: string;
   accountLogin: string;
+  /** Account status from the snapshot. Missing on live-monitor rows (those accounts are connected). */
+  connectionStatus?: string;
   ticket: number;
   symbol: string;
   side: 'BUY' | 'SELL';
@@ -84,7 +87,8 @@ export function useOpenPositions(
   const realtimeRef = useRef<PositionsRealtimeConnection | undefined>(undefined);
 
   const tickTargets = useMemo(
-    () => positions.map((row) => ({ accountId: row.accountId, symbol: row.symbol })),
+    // No tick stream for a disconnected account: the API refuses it and the app would retry forever.
+    () => positions.filter(positionAccountConnected).map((row) => ({ accountId: row.accountId, symbol: row.symbol })),
     [positions],
   );
   const liveTicks = useLiveTicks(token && poll ? token : null, tickTargets);
@@ -368,6 +372,9 @@ export function PositionsList({
                   <Text style={styles.accLine}>
                     {brokerAccountTitle(row)} · login {row.accountLogin}
                   </Text>
+                  {!positionAccountConnected(row) ? (
+                    <Text style={styles.offlineLine}>Disconnected · last known prices</Text>
+                  ) : null}
                   {showAccountId ? (
                     <Text style={styles.idLine}>
                       ID {shortAccountId(row.accountId)}
@@ -480,6 +487,7 @@ function createStyles(theme: ThemeColors) {
   rowCompact: { paddingVertical: 6 },
   rowLeft: { flex: 1, paddingRight: 8 },
   accLine: { color: theme.quiet, fontSize: 10, fontWeight: '600', marginBottom: 2, textTransform: 'uppercase' },
+  offlineLine: { color: theme.danger, fontSize: 10, fontWeight: '700', marginBottom: 2 },
   idLine: { color: theme.quiet, fontSize: 9, marginBottom: 4, opacity: 0.92 },
   sym: { color: theme.text, fontSize: 13, fontWeight: '600' },
   buy: { color: theme.mint },

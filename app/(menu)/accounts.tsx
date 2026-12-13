@@ -27,6 +27,7 @@ type BrokerAccount = {
   lastConnectionError?: string;
   dailyMinProfitUsd?: number;
   dailyProfitLockGivebackPct?: number;
+  dailyProfitLockKeepTrading?: boolean;
   dailyMinProfitGate?: ProfitLockGate | null;
 };
 
