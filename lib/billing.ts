@@ -1,7 +1,10 @@
 export type SubscriptionPlanId = 'starter' | 'pro' | 'nexus';
+/** Original plans sold through card gateways; plans the owner adds later are sold by manual UPI only. */
+export const LEGACY_PLAN_IDS: readonly string[] = ['starter', 'pro', 'nexus'];
 
 export type BillingPlan = {
-  id: SubscriptionPlanId;
+  id: string;
+  kind?: 'plan' | 'addon';
   name: string;
   priceMonthlyUsd: number;
   mt5Accounts: number;
@@ -21,8 +24,20 @@ export type BillingTrial = {
   marketOpenDaysOnly?: boolean;
 };
 
+export type BillingAddonView = { planId: string; name: string; currentPeriodEnd: string; source: string; active: boolean };
+
+export type BillingSubscriptionResponse = {
+  planId?: string;
+  status?: string;
+  addons?: BillingAddonView[];
+  features?: string[];
+  featureAccessEnforced?: boolean;
+};
+
 export type BillingUsageResponse = {
-  planId?: SubscriptionPlanId;
+  /** Platform owner (super admin): every feature, no limits. */
+  owner?: boolean;
+  planId?: string;
   status?: string;
   currentPeriodEnd?: string;
   plan?: BillingPlan;
@@ -58,11 +73,43 @@ export type ManualPaymentQuote = {
 export type ManualPaymentRow = {
   id: string;
   planId: string;
+  kind?: 'plan' | 'addon';
   status: string;
   utr: string;
   reviewNote?: string;
   amountInr?: number;
+  createdAt?: string;
 };
+
+/** Invoice / payment receipt (no GST) from GET /billing/invoices. */
+export type BillingInvoice = {
+  id: string;
+  invoiceNo: string;
+  customerName: string;
+  customerEmail: string;
+  kind: 'plan' | 'addon';
+  planId: string;
+  description: string;
+  periodStart?: string;
+  periodEnd?: string;
+  amountInr: number;
+  amountUsd: number;
+  method: 'upi' | 'complimentary';
+  source: 'payment' | 'owner_grant';
+  utr?: string;
+  issuedAt: string;
+  seller: { name: string; address: string; email: string; phone: string; pan: string; footer: string };
+  note?: string;
+};
+
+export const formatInr = (n?: number) =>
+  `₹${Number(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+export const formatInvoiceDate = (d?: string) =>
+  d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+export const invoiceMethodLabel = (inv: Pick<BillingInvoice, 'method'>) =>
+  inv.method === 'complimentary' ? 'Complimentary (owner)' : 'UPI';
 
 export type GatewayCheckoutResponse = {
   status?: string;

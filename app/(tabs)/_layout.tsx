@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { NotificationsBell } from '@/components/NotificationsBell';
+import { SCREEN_FEATURE, usePlanAccess, type PlanFeature } from '@/lib/plan-access';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
@@ -30,7 +31,12 @@ type MenuRoute =
   | '/(menu)/candlestick-strategy'
   | '/(menu)/candlestick-strategies-combined'
   | '/(menu)/india-candlestick-strategies'
-  | '/(menu)/india-candlestick-strategy';
+  | '/(menu)/india-candlestick-strategy'
+  | '/(menu)/owner'
+  | '/(menu)/owner-customers'
+  | '/(menu)/owner-plans'
+  | '/(menu)/owner-payments'
+  | '/(menu)/owner-mrpc';
 
 type DrawerLink =
   | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
@@ -39,6 +45,47 @@ type DrawerLink =
 const TAB_BAR_CONTENT_HEIGHT = 62;
 const TAB_BAR_PADDING_TOP = 8;
 const TAB_BAR_PADDING_BOTTOM = 10;
+
+/** Shown at the top of the drawer for the owner (super admin) only. */
+const ownerSection: { title: string; links: DrawerLink[] } = {
+  title: 'Owner',
+  links: [
+    {
+      label: 'Owner dashboard',
+      target: { kind: 'menu', route: '/(menu)/owner' },
+      icon: { ios: 'building.2', android: 'storefront', web: 'storefront' },
+      subtitle: 'Revenue · customers · alerts',
+    },
+    {
+      label: 'Customers',
+      target: { kind: 'menu', route: '/(menu)/owner-customers' },
+      icon: { ios: 'person.2', android: 'group', web: 'group' },
+    },
+    {
+      label: 'Plans & access',
+      target: { kind: 'menu', route: '/(menu)/owner-plans' },
+      icon: { ios: 'square.stack.3d.up', android: 'layers', web: 'layers' },
+    },
+    {
+      label: 'UPI payments',
+      target: { kind: 'menu', route: '/(menu)/owner-payments' },
+      icon: { ios: 'indianrupeesign.circle', android: 'receipt_long', web: 'receipt_long' },
+    },
+    {
+      label: 'MRPC cost',
+      target: { kind: 'menu', route: '/(menu)/owner-mrpc' },
+      icon: { ios: 'server.rack', android: 'dns', web: 'dns' },
+    },
+  ],
+};
+
+function linkFeature(link: DrawerLink): PlanFeature | undefined {
+  return link.target.kind === 'tab' ? SCREEN_FEATURE[link.target.screen] : SCREEN_FEATURE[link.target.route];
+}
+
+function openPlanFor(feature: PlanFeature) {
+  router.push({ pathname: '/(menu)/plan', params: { feature } });
+}
 
 const drawerSections: { title: string; links: DrawerLink[] }[] = [
   {
@@ -145,7 +192,7 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
   },
 ];
 
-function TabIcon({ name, color, focused }: { name: SymbolName; color: ColorValue; focused: boolean }) {
+function TabIcon({ name, color, focused, locked }: { name: SymbolName; color: ColorValue; focused: boolean; locked?: boolean }) {
   const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.06] });
   const { colors } = useAppTheme();
@@ -172,9 +219,14 @@ function TabIcon({ name, color, focused }: { name: SymbolName; color: ColorValue
           },
         ]}
       />
-      <Animated.View style={[styles.tabIcon, { transform: [{ scale }] }]}>
+      <Animated.View style={[styles.tabIcon, { transform: [{ scale }] }, locked && styles.tabIconLocked]}>
         <SymbolView name={name} tintColor={color} size={23} />
       </Animated.View>
+      {locked ? (
+        <View style={styles.tabLock} pointerEvents="none">
+          <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} tintColor={colors.muted} size={11} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -187,6 +239,22 @@ export default function TabLayout() {
   const fade = useRef(new Animated.Value(0)).current;
   const { user, signOut } = useAuth();
   const { colors } = useAppTheme();
+  const access = usePlanAccess();
+  const sections = user?.role === 'super_admin' ? [ownerSection, ...drawerSections] : drawerSections;
+  /** Tab press guard: a tab outside the plan opens the Plan screen instead (the API enforces too). */
+  const lockedTab = (screen: TabScreenName) => {
+    const feature = SCREEN_FEATURE[screen];
+    return feature && !access.allows(feature) ? feature : undefined;
+  };
+  const tabListeners = (screen: TabScreenName) => ({
+    tabPress: (e: { preventDefault: () => void }) => {
+      const feature = lockedTab(screen);
+      if (feature) {
+        e.preventDefault();
+        openPlanFor(feature);
+      }
+    },
+  });
 
   useEffect(() => {
     if (drawerOpen) setVisible(true);
@@ -202,6 +270,11 @@ export default function TabLayout() {
     (link: DrawerLink) => {
       setDrawerOpen(false);
       setTimeout(() => {
+        const feature = linkFeature(link);
+        if (feature && !access.allows(feature)) {
+          openPlanFor(feature);
+          return;
+        }
         if (link.target.kind === 'tab') {
           router.navigate(`/(tabs)/${link.target.screen}`);
         } else {
@@ -209,7 +282,7 @@ export default function TabLayout() {
         }
       }, 240);
     },
-    [],
+    [access],
   );
 
   return (
@@ -267,25 +340,28 @@ export default function TabLayout() {
         />
         <Tabs.Screen
           name="auto-trade"
+          listeners={tabListeners('auto-trade')}
           options={{
             title: 'Auto',
             tabBarIcon: ({ color, focused }) => (
-              <TabIcon name={{ ios: 'bolt.fill', android: 'bolt', web: 'bolt' }} color={color} focused={focused} />
+              <TabIcon name={{ ios: 'bolt.fill', android: 'bolt', web: 'bolt' }} color={color} focused={focused} locked={Boolean(lockedTab('auto-trade'))} />
             ),
           }}
         />
         <Tabs.Screen
           name="manual-trade"
+          listeners={tabListeners('manual-trade')}
           options={{
             title: 'Multi',
             headerTitle: 'Multi-account trade',
             tabBarIcon: ({ color, focused }) => (
-              <TabIcon name={{ ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' }} color={color} focused={focused} />
+              <TabIcon name={{ ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' }} color={color} focused={focused} locked={Boolean(lockedTab('manual-trade'))} />
             ),
           }}
         />
         <Tabs.Screen
           name="strategies"
+          listeners={tabListeners('strategies')}
           options={{
             title: 'Strategy',
             tabBarIcon: ({ color, focused }) => (
@@ -293,6 +369,7 @@ export default function TabLayout() {
                 name={{ ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' }}
                 color={color}
                 focused={focused}
+                locked={Boolean(lockedTab('strategies'))}
               />
             ),
           }}
@@ -318,10 +395,13 @@ export default function TabLayout() {
               showsVerticalScrollIndicator
               keyboardShouldPersistTaps="handled"
             >
-              {drawerSections.map((section) => (
+              {sections.map((section) => (
                 <View key={section.title} style={styles.drawerSection}>
                   <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                  {section.links.map((item) => (
+                  {section.links.map((item) => {
+                    const feature = linkFeature(item);
+                    const locked = Boolean(feature && !access.allows(feature));
+                    return (
                     <Pressable
                       key={item.label}
                       style={({ pressed }) => [styles.drawerItem, pressed && { backgroundColor: colors.accentDim }]}
@@ -329,11 +409,19 @@ export default function TabLayout() {
                     >
                       <SymbolView name={item.icon} tintColor={colors.muted} size={20} />
                       <View style={styles.drawerItemText}>
-                        <Text style={[styles.drawerLabel, { color: colors.text }]}>{item.label}</Text>
-                        {item.subtitle ? <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.subtitle}</Text> : null}
+                        <Text style={[styles.drawerLabel, { color: locked ? colors.muted : colors.text }]}>{item.label}</Text>
+                        {locked ? (
+                          <Text style={[styles.drawerSub, { color: colors.muted }]}>Not in your plan · tap to upgrade</Text>
+                        ) : item.subtitle ? (
+                          <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.subtitle}</Text>
+                        ) : null}
                       </View>
+                      {locked ? (
+                        <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} tintColor={colors.quiet} size={15} />
+                      ) : null}
                     </Pressable>
-                  ))}
+                    );
+                  })}
                 </View>
               ))}
             </ScrollView>
@@ -370,6 +458,8 @@ const styles = StyleSheet.create({
   tabIconSlot: { width: 58, height: 34, alignItems: 'center', justifyContent: 'center' },
   tabIndicator: { position: 'absolute', width: 52, height: 32, borderRadius: 16 },
   tabIcon: { width: 32, height: 30, alignItems: 'center', justifyContent: 'center' },
+  tabIconLocked: { opacity: 0.45 },
+  tabLock: { position: 'absolute', right: 10, top: 0 },
   header: {},
   headerTitle: { fontSize: 16, fontWeight: '700' },
   menuButton: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },

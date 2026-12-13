@@ -14,7 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, ApiError } from '@/lib/api';
-import type { ManualPaymentQuote, ManualPaymentRow, SubscriptionPlanId } from '@/lib/billing';
+import type { ManualPaymentQuote, ManualPaymentRow } from '@/lib/billing';
 import { PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
@@ -29,7 +29,7 @@ export function ManualPaymentModal({
   onSubmitted,
 }: {
   visible: boolean;
-  planId: SubscriptionPlanId;
+  planId: string;
   planName: string;
   onClose: () => void;
   onSubmitted: () => void;
@@ -51,7 +51,7 @@ export function ManualPaymentModal({
     setError('');
     try {
       const [q, mine] = await Promise.all([
-        apiFetch<ManualPaymentQuote>(`/billing/manual-payment/quote?planId=${planId}`, { token }),
+        apiFetch<ManualPaymentQuote>(`/billing/manual-payment/quote?planId=${encodeURIComponent(planId)}`, { token }),
         apiFetch<ManualPaymentRow[]>('/billing/manual-payment/mine', { token, skipLoader: true }),
       ]);
       setQuote(q);

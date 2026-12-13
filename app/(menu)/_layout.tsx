@@ -35,11 +35,18 @@ export default function MenuLayout() {
       <Stack.Screen name="chart" options={{ title: 'Chart snapshot' }} />
       <Stack.Screen name="backtest" options={{ title: 'Quick backtest' }} />
       <Stack.Screen name="plan" options={{ title: 'Subscription' }} />
+      <Stack.Screen name="invoice" options={{ title: 'Invoice' }} />
       <Stack.Screen name="profile" options={{ title: 'Profile & theme' }} />
       <Stack.Screen name="telegram-signals" options={{ title: 'TG group signals' }} />
       <Stack.Screen name="economic-news" options={{ title: 'Economic news' }} />
       <Stack.Screen name="fusion-agent" options={{ title: 'Fusion AI Agent' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="owner" options={{ title: 'Owner dashboard' }} />
+      <Stack.Screen name="owner-customers" options={{ title: 'Customers' }} />
+      <Stack.Screen name="owner-customer" options={{ title: 'Customer' }} />
+      <Stack.Screen name="owner-plans" options={{ title: 'Plans & access' }} />
+      <Stack.Screen name="owner-payments" options={{ title: 'UPI payments' }} />
+      <Stack.Screen name="owner-mrpc" options={{ title: 'MRPC cost' }} />
     </Stack>
   );
 }

@@ -14,6 +14,17 @@ export function PlanUsageBanner() {
 
   if (!data?.limits) return null;
 
+  if (data.owner) {
+    return (
+      <View style={styles.wrap}>
+        <View style={styles.head}>
+          <Text style={styles.eyebrow}>Owner account</Text>
+        </View>
+        <Text style={styles.trial}>All features · no plan limits</Text>
+      </View>
+    );
+  }
+
   const plan = data.plan?.name ?? 'Starter';
   const trial = data.trial;
   const trialActive = Boolean(trial?.active);

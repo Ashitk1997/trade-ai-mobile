@@ -7,9 +7,13 @@ import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import { LossGuardFields } from '@/components/LossGuardFields';
 import {
+  EMPTY_LOSS_GUARD_FORM,
   EMPTY_PROFIT_PROTECT_FORM,
   formToPayload,
+  lossGuardFromForm,
+  type LossGuardForm,
   settingsToForm,
   type ProfitProtectForm,
   type ProfitProtectSettings,
@@ -30,6 +34,7 @@ export function ProfitProtectPicker({
   const { colors } = useAppTheme();
   const [presetId, setPresetId] = useState<ProfitProtectPresetId>('off');
   const [form, setForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
+  const [lossGuard, setLossGuard] = useState<LossGuardForm>({ ...EMPTY_LOSS_GUARD_FORM });
 
   const activePreset = useMemo(
     () => PROFIT_PROTECT_PRESETS.find((p) => p.id === presetId) ?? PROFIT_PROTECT_PRESETS[0]!,
@@ -128,13 +133,14 @@ export function ProfitProtectPicker({
           Active: {activePreset.title} — {activePreset.hint}
         </Text>
       ) : null}
+      <LossGuardFields value={lossGuard} onChange={setLossGuard} disabled={busy} />
       {statusMessage ? <Text style={styles.ok}>{statusMessage}</Text> : null}
       <PrimaryButton
         label={busy ? 'Saving…' : `Apply to ${selectedAccountCount} account${selectedAccountCount === 1 ? '' : 's'}`}
         variant="mint"
         loading={busy}
         disabled={busy || selectedAccountCount === 0}
-        onPress={() => void onApply(formToPayload(form))}
+        onPress={() => void onApply({ ...formToPayload(form), lossGuard: lossGuardFromForm(lossGuard) })}
       />
     </View>
   );

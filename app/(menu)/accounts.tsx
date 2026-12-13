@@ -3,6 +3,7 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
+import { ProfitLockCard, type ProfitLockGate } from '@/components/ProfitLockCard';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -24,6 +25,9 @@ type BrokerAccount = {
   connectionMode?: 'CLUSTER' | 'HOST';
   connectionStatus: ConnectionStatus;
   lastConnectionError?: string;
+  dailyMinProfitUsd?: number;
+  dailyProfitLockGivebackPct?: number;
+  dailyMinProfitGate?: ProfitLockGate | null;
 };
 
 type AccountPosition = { ticket: number; profit?: number };
@@ -450,6 +454,9 @@ export default function AccountsScreen() {
                   onPress={() => void prepareAccountTradeAction(row, 'delete-pending')}
                 />
               </View>
+            ) : null}
+            {row.platform === 'MT5' && token ? (
+              <ProfitLockCard account={row} token={token} onSaved={(updated) => upsertRow(updated)} />
             ) : null}
           </Card>
         ))

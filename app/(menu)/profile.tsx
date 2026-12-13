@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { ProfileDetailsCard } from '@/components/ProfileDetailsCard';
 import { Card, Eyebrow, PrimaryButton, Screen, Title } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -56,14 +57,17 @@ export default function ProfileScreen() {
         <Title>Profile</Title>
       </View>
 
-      <Card>
-        <View style={[styles.avatar, { backgroundColor: colors.accentDim, borderColor: colors.line }]}>
-          <Text style={[styles.avatarText, { color: colors.accent }]}>{user?.email?.slice(0, 1).toUpperCase() ?? '?'}</Text>
-        </View>
-        <Text style={[styles.email, { color: colors.text }]}>{user?.email ?? 'User not signed in'}</Text>
-        <Text style={[styles.role, { color: colors.muted }]}>{user?.role?.replace('_', ' ') ?? ''}</Text>
-        {user?.id ? <Text style={[styles.id, { color: colors.quiet }]}>Account ID · {user.id}</Text> : null}
-      </Card>
+      {user ? <ProfileDetailsCard /> : (
+        <Card>
+          <Text style={[styles.email, { color: colors.text }]}>User not signed in</Text>
+        </Card>
+      )}
+      {user?.id ? (
+        <Card>
+          <Text style={[styles.role, { color: colors.muted }]}>{user.role.replace('_', ' ')}</Text>
+          <Text style={[styles.id, { color: colors.quiet }]}>Account ID · {user.id}</Text>
+        </Card>
+      ) : null}
 
       <Card>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>

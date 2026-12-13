@@ -16,6 +16,13 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
+import { LossGuardFields } from '@/components/LossGuardFields';
+import {
+  EMPTY_LOSS_GUARD_FORM,
+  lossGuardFromForm,
+  lossGuardToForm,
+  type LossGuardForm,
+} from '@/lib/profit-protect-types';
 import {
   buildCandlestickConfigUpsertBody,
   chartMinutesToCandlestickTf,
@@ -55,6 +62,11 @@ type AutoTradeSession = {
   profitProtectMinPoints?: number;
   profitProtectRetracePct?: number;
   profitProtectBookPct?: number;
+  lossGuardEnabled?: boolean;
+  lossGuardBufferPips?: number;
+  lossGuardBufferMode?: 'pips' | 'usd';
+  lossGuardBufferUsd?: number;
+  lossGuardReEntryDelaySec?: number;
   enableCapitalGrowthMode?: boolean;
   lastError?: string;
   lastSignal?: string;
@@ -117,6 +129,7 @@ export default function AutoTradeScreen() {
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
   const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
   const [profitProtectBookPct, setProfitProtectBookPct] = useState('50');
+  const [lossGuardForm, setLossGuardForm] = useState<LossGuardForm>({ ...EMPTY_LOSS_GUARD_FORM });
   const [enableCapitalGrowthMode, setEnableCapitalGrowthMode] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -156,6 +169,15 @@ export default function AutoTradeScreen() {
         setProfitProtectMinPoints(String(row.profitProtectMinPoints ?? 10));
         setProfitProtectRetracePct(String(row.profitProtectRetracePct ?? 50));
         setProfitProtectBookPct(String(row.profitProtectBookPct ?? 50));
+        setLossGuardForm(
+          lossGuardToForm({
+            enabled: row.lossGuardEnabled === true,
+            bufferMode: row.lossGuardBufferMode,
+            bufferPips: row.lossGuardBufferPips,
+            bufferUsdPer001: row.lossGuardBufferUsd,
+            reEntryDelaySec: row.lossGuardReEntryDelaySec,
+          }),
+        );
         setEnableCapitalGrowthMode(Boolean(row.enableCapitalGrowthMode));
       } else {
         setStrategyId(DEFAULT_STRATEGY);
@@ -173,6 +195,7 @@ export default function AutoTradeScreen() {
         setProfitProtectMinPoints('10');
         setProfitProtectRetracePct('50');
         setProfitProtectBookPct('50');
+        setLossGuardForm({ ...EMPTY_LOSS_GUARD_FORM });
         setEnableCapitalGrowthMode(false);
       }
     },
@@ -195,8 +218,19 @@ export default function AutoTradeScreen() {
       profitProtectMinPoints: Number(profitProtectMinPoints) || 10,
       profitProtectRetracePct: Number(profitProtectRetracePct) || 50,
       profitProtectBookPct: Number(profitProtectBookPct) || 50,
+      ...(() => {
+        const lg = lossGuardFromForm(lossGuardForm);
+        return {
+          lossGuardEnabled: lg.enabled,
+          lossGuardBufferPips: lg.bufferPips,
+          lossGuardBufferMode: lg.bufferMode,
+          lossGuardBufferUsd: lg.bufferUsdPer001,
+          lossGuardReEntryDelaySec: lg.reEntryDelaySec,
+        };
+      })(),
     }),
     [
+      lossGuardForm,
       enableProfitProtect,
       enableTargetTrailing,
       enablePyramidLayers,
@@ -266,6 +300,11 @@ export default function AutoTradeScreen() {
       profitProtectMinPoints?: number;
       profitProtectRetracePct?: number;
       profitProtectBookPct?: number;
+      lossGuardEnabled?: boolean;
+      lossGuardBufferPips?: number;
+      lossGuardBufferMode?: 'pips' | 'usd';
+      lossGuardBufferUsd?: number;
+      lossGuardReEntryDelaySec?: number;
     },
   ) {
     return apiFetch<AutoTradeSession>('/auto-trade', {
@@ -658,6 +697,8 @@ export default function AutoTradeScreen() {
               editable={enableProfitProtect && !enableTargetTrailing}
               placeholderTextColor={colors.quiet}
             />
+            <LossGuardFields value={lossGuardForm} onChange={setLossGuardForm} disabled={!!busy} />
+            <Hint>Early exit works only when the session holds one bot position (not basket / capital growth).</Hint>
           </Card>
             </>
           ) : null}
