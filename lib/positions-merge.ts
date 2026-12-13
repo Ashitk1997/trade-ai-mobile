@@ -19,6 +19,8 @@ function asRow(payload: Record<string, unknown>, existing?: OpenPositionRow): Op
     displayName: (payload.displayName as string | undefined) ?? existing?.displayName,
     brokerName: String(payload.brokerName ?? existing?.brokerName ?? ''),
     accountLogin: String(payload.accountLogin ?? existing?.accountLogin ?? ''),
+    // Snapshot rows carry the account status; live-monitor rows do not (their account is connected).
+    connectionStatus: typeof payload.connectionStatus === 'string' ? payload.connectionStatus : undefined,
     ticket,
     symbol,
     side,
@@ -90,4 +92,9 @@ export function upsertPositionRow(base: OpenPositionRow[], payload: Record<strin
 
 export function removePositionRow(base: OpenPositionRow[], accountId: string, ticket: number): OpenPositionRow[] {
   return base.filter((row) => rowKey(row) !== `${accountId}:${ticket}`);
+}
+
+/** False only when the snapshot says the account is not connected (missing status = live row = connected). */
+export function positionAccountConnected(row: { connectionStatus?: string }): boolean {
+  return !row.connectionStatus || row.connectionStatus === 'CONNECTED';
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
@@ -13,6 +13,8 @@ export type ProfitLockGate = {
   peakPnlUsd?: number;
   lockUsd?: number;
   lockHit?: boolean;
+  lockCount?: number;
+  bankedUsd?: number;
   stopReason?: string;
 };
 
@@ -20,6 +22,7 @@ export type ProfitLockAccount = {
   id: string;
   dailyMinProfitUsd?: number;
   dailyProfitLockGivebackPct?: number;
+  dailyProfitLockKeepTrading?: boolean;
   dailyMinProfitGate?: ProfitLockGate | null;
 };
 
@@ -46,6 +49,7 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
   const { colors } = useAppTheme();
   const [start, setStart] = useState(String(account.dailyMinProfitUsd ?? 0));
   const [giveback, setGiveback] = useState(String(account.dailyProfitLockGivebackPct ?? 30));
+  const [keepTrading, setKeepTrading] = useState(account.dailyProfitLockKeepTrading === true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -53,14 +57,17 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
   useEffect(() => {
     setStart(String(account.dailyMinProfitUsd ?? 0));
     setGiveback(String(account.dailyProfitLockGivebackPct ?? 30));
-  }, [account.dailyMinProfitUsd, account.dailyProfitLockGivebackPct]);
+    setKeepTrading(account.dailyProfitLockKeepTrading === true);
+  }, [account.dailyMinProfitUsd, account.dailyProfitLockGivebackPct, account.dailyProfitLockKeepTrading]);
 
   const startNum = Number(start);
   const gbNum = Number(giveback);
   const startOk = Number.isFinite(startNum) && startNum >= 0;
   const gbOk = Number.isFinite(gbNum) && gbNum >= 5 && gbNum <= 90;
   const dirty =
-    startNum !== Number(account.dailyMinProfitUsd ?? 0) || gbNum !== Number(account.dailyProfitLockGivebackPct ?? 30);
+    startNum !== Number(account.dailyMinProfitUsd ?? 0)
+    || gbNum !== Number(account.dailyProfitLockGivebackPct ?? 30)
+    || keepTrading !== (account.dailyProfitLockKeepTrading === true);
 
   const gate = account.dailyMinProfitGate?.istDay === istToday() ? account.dailyMinProfitGate : null;
   const on = Number(account.dailyMinProfitUsd ?? 0) > 0;
@@ -73,7 +80,11 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
       const updated = await apiFetch<T>(`/brokers/accounts/${account.id}`, {
         method: 'PATCH',
         token,
-        body: JSON.stringify({ dailyMinProfitUsd: startNum, dailyProfitLockGivebackPct: Math.round(gbNum) }),
+        body: JSON.stringify({
+          dailyMinProfitUsd: startNum,
+          dailyProfitLockGivebackPct: Math.round(gbNum),
+          dailyProfitLockKeepTrading: keepTrading,
+        }),
       });
       onSaved(updated);
       setNote(startNum > 0 ? 'Profit lock saved.' : 'Profit lock turned off.');
@@ -92,7 +103,9 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
           {gate?.lockHit
             ? `Locked today at ${money(gate.lockUsd)}: all trades closed, new trades off till tomorrow.`
             : gate?.minProfitMet
-              ? `On · peak ${money(gate.peakPnlUsd)} · lock ${money(gate.lockUsd)}`
+              ? `On · peak ${money(gate.peakPnlUsd)} · lock ${money(gate.lockUsd)}${
+                  gate.lockCount ? ` · booked ${money(gate.bankedUsd)} (${gate.lockCount}×)` : ''
+                }`
               : 'On · start not reached today'}
         </Text>
       ) : (
@@ -123,10 +136,16 @@ export function ProfitLockCard<T extends ProfitLockAccount>({
           />
         </View>
       </View>
+      <View style={styles.switchRow}>
+        <Text style={styles.switchLabel}>Keep trading after the lock (optional)</Text>
+        <Switch value={keepTrading} onValueChange={setKeepTrading} />
+      </View>
       <Text style={styles.hint}>
         Starts once today&apos;s profit reaches the start, then follows the day&apos;s peak (profit is unlimited). If
         the profit falls back by the give-back %, every trade on this account closes and new trades stay off until
-        tomorrow. A day in loss is never touched. Example: start $50, give back 30%: peak $120 → lock $84.
+        tomorrow. A day in loss is never touched. Example: start $50, give back 30%: peak $120 → lock $84. With
+        &quot;Keep trading&quot; on, new trades are never stopped: open trades close once at $84, the profit is booked
+        and the lock re-arms at once at $58.80, while re-entries keep running.
       </Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {note ? <Text style={styles.ok}>{note}</Text> : null}
@@ -161,6 +180,8 @@ function createStyles(theme: ThemeColors) {
       fontSize: 14,
     },
     inputBad: { borderColor: theme.danger },
+    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    switchLabel: { color: theme.text, fontSize: 12, flex: 1 },
     hint: { color: theme.quiet, fontSize: 11, lineHeight: 16 },
     error: { color: theme.danger, fontSize: 12 },
     ok: { color: theme.accent, fontSize: 12 },
