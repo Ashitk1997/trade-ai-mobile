@@ -1,11 +1,15 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import * as Linking from 'expo-linking';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
+import { IndiaBacktest } from '@/components/IndiaBacktest';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, StatusPill, Title } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useIndiaStrategyForm } from '@/hooks/useIndiaStrategyForm';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
   exitLabel, indiaFetch, istTime, openPnl, rupees,
@@ -16,6 +20,9 @@ const REFRESH_MS = 3_000;
 
 type Act = (path: string, method: string, body?: unknown) => Promise<boolean>;
 type SectionProps = { data: IndiaOverview; busy: boolean; act: Act };
+
+/** Android reports the broker's return both as a link and as the browser result. Each id is used once. */
+const usedTokenIds = new Set<string>();
 
 export default function IndiaAutoTradeScreen() {
   const styles = useThemedStyles(createStyles);
@@ -69,6 +76,35 @@ export default function IndiaAutoTradeScreen() {
       setBusy(false);
     }
   };
+
+  async function finishLogin(tokenId: unknown) {
+    if (typeof tokenId !== 'string' || !tokenId || usedTokenIds.has(tokenId)) return;
+    usedTokenIds.add(tokenId);
+    await act('account/login/finish', 'POST', { tokenId });
+  }
+
+  /** Opens the broker's own login page (mobile number, OTP). This app never sees what is entered there. */
+  async function login(brokerId: string, clientId: string) {
+    if (!token) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      const { url } = await indiaFetch<{ url: string }>('account/login', token, 'POST', { brokerId, clientId });
+      const result = await WebBrowser.openAuthSessionAsync(url, Linking.createURL('india-auto-trade'));
+      if (result.type === 'success') await finishLogin(Linking.parse(result.url).queryParams?.tokenId);
+      else await load();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Broker login failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const { tokenId: returnedTokenId } = useLocalSearchParams<{ tokenId?: string }>();
+  useEffect(() => {
+    if (token) void finishLogin(returnedTokenId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, returnedTokenId]);
 
   async function refresh() {
     setRefreshing(true);
@@ -190,7 +226,10 @@ export default function IndiaAutoTradeScreen() {
           <AddStrategy data={data} busy={busy} act={act} />
 
           <Text style={styles.section}>Broker</Text>
-          <BrokerCard data={data} busy={busy} act={act} />
+          <BrokerCard data={data} busy={busy} act={act} login={login} />
+
+          <Text style={styles.section}>Backtest</Text>
+          {token ? <IndiaBacktest data={data} token={token} /> : null}
 
           <Text style={styles.section}>Closed trades (last 100)</Text>
           {data.history.length === 0 ? <Hint>No closed trades yet.</Hint> : null}
@@ -201,7 +240,11 @@ export default function IndiaAutoTradeScreen() {
                 <Text style={[styles.cardTitle, tone(t.pnl ?? 0)]}>{t.pnl === undefined ? '—' : rupees(t.pnl)}</Text>
               </View>
               <Text style={styles.text}>
-                {exitLabel(t.exitReason)} · qty {t.quantity} · {t.entryPrice} → {t.exitPrice ?? '—'}
+                {exitLabel(t.exitReason, t.target1Done)} · qty {t.quantity} · {t.entryPrice} →{' '}
+                {t.target1Done ? `${t.target1Price} / ` : ''}{t.exitPrice ?? '—'}
+              </Text>
+              <Text style={styles.muted}>
+                Index SL {t.spotStop} · TP {t.spotTarget1 === undefined ? '' : `${t.spotTarget1} / `}{t.spotTarget}
               </Text>
               <Text style={styles.muted}>
                 {strategyName(t.strategyId)} {t.timeframe}m · {istTime(t.entryAt)} to {istTime(t.exitAt)}
@@ -241,8 +284,12 @@ function TradeLevels({ trade, name }: { trade: IndiaTrade; name: string }) {
   return (
     <>
       <Text style={styles.text}>
-        Index entry {trade.spotEntry} · SL {trade.spotStop} · target {trade.spotTarget}
+        Index entry {trade.spotEntry} · SL {trade.target1Done ? `${trade.spotEntry} (breakeven)` : trade.spotStop} ·{' '}
+        {trade.spotTarget1 === undefined ? `target ${trade.spotTarget}` : `TP1 ${trade.spotTarget1} · TP2 ${trade.spotTarget}`}
       </Text>
+      {trade.target1Done ? (
+        <Text style={styles.profit}>TP1 hit: {trade.target1Quantity} sold at {trade.target1Price}</Text>
+      ) : null}
       <Text style={styles.muted}>{name} · {trade.underlying} {trade.timeframe}m</Text>
     </>
   );
@@ -280,17 +327,14 @@ function Chips<T extends string | number>({ label, options, value, onChange }: {
 
 function AddStrategy({ data, busy, act }: SectionProps) {
   const styles = useThemedStyles(createStyles);
-  const { strategies, underlyings, timeframes } = data.options;
-  const [visible, setVisible] = useState(false);
-  const [strategyId, setStrategyId] = useState(strategies[0]?.id ?? '');
+  const { strategies, underlyings } = data.options;
+  const {
+    strategyId, setStrategyId, timeframe, setTimeframe, timeframes, lots, setLots, lotsLabel, note, buffer, setBuffer, valid,
+  } = useIndiaStrategyForm(data.options);
   const [underlying, setUnderlying] = useState(underlyings[0] ?? '');
-  const [timeframe, setTimeframe] = useState(timeframes.includes(15) ? 15 : timeframes[0]);
-  const [lots, setLots] = useState('1');
-  const [buffer, setBuffer] = useState('5');
+  const [visible, setVisible] = useState(false);
 
   if (!visible) return <PrimaryButton label="Add strategy" onPress={() => setVisible(true)} />;
-
-  const valid = /^[1-9]\d*$/.test(lots.trim()) && /^\d+(\.\d+)?$/.test(buffer.trim());
 
   async function add() {
     const added = await act('deployments', 'POST', {
@@ -312,11 +356,12 @@ function AddStrategy({ data, busy, act }: SectionProps) {
         }))}
       />
       <Chips label="Index" value={underlying} onChange={setUnderlying} options={underlyings.map((u) => ({ value: u, label: u }))} />
+      {note ? <Text style={styles.muted}>{note}</Text> : null}
       <Chips label="Timeframe" value={timeframe} onChange={setTimeframe} options={timeframes.map((t) => ({ value: t, label: `${t} min` }))} />
       <View style={styles.actions}>
         <View style={styles.fieldHalf}>
-          <Text style={styles.muted}>Lots</Text>
-          <TextInput accessibilityLabel="Lots" style={styles.input} keyboardType="number-pad" value={lots} onChangeText={setLots} />
+          <Text style={styles.muted}>{lotsLabel}</Text>
+          <TextInput accessibilityLabel={lotsLabel} style={styles.input} keyboardType="number-pad" value={lots} onChangeText={setLots} />
         </View>
         <View style={styles.fieldHalf}>
           <Text style={styles.muted}>SL buffer (index points)</Text>
@@ -334,7 +379,9 @@ function AddStrategy({ data, busy, act }: SectionProps) {
   );
 }
 
-function BrokerCard({ data, busy, act }: SectionProps) {
+function BrokerCard({ data, busy, act, login }: SectionProps & {
+  login: (brokerId: string, clientId: string) => Promise<void>;
+}) {
   const styles = useThemedStyles(createStyles);
   const { account } = data;
   const { brokers } = data.options;
@@ -344,6 +391,7 @@ function BrokerCard({ data, busy, act }: SectionProps) {
   const [accessToken, setAccessToken] = useState('');
   const expired = account ? new Date(account.tokenExpiresAt).getTime() <= Date.now() : false;
   const showForm = !account || expired || editing;
+  const broker = brokers.find((b) => b.id === brokerId);
 
   async function connect() {
     const connected = await act('account', 'POST', {
@@ -375,13 +423,25 @@ function BrokerCard({ data, busy, act }: SectionProps) {
             <Text style={styles.muted}>Client ID</Text>
             <TextInput
               accessibilityLabel="Client ID" style={styles.input} autoCapitalize="none" autoCorrect={false}
+              autoComplete="off" importantForAutofill="no"
               value={clientId} onChangeText={setClientId}
             />
           </View>
+          {broker?.login ? (
+            <>
+              <PrimaryButton
+                label={`Login with ${broker.name}`}
+                disabled={busy || (broker.login === 'client' && !clientId.trim())}
+                onPress={() => void login(brokerId, clientId.trim())}
+              />
+              <Hint>Opens {broker.name}&apos;s own page. Your mobile number, OTP and PIN are never seen by this app.</Hint>
+            </>
+          ) : null}
           <View style={styles.field}>
-            <Text style={styles.muted}>Access token</Text>
+            <Text style={styles.muted}>{broker?.login ? 'Or paste an access token' : 'Access token'}</Text>
             <TextInput
               accessibilityLabel="Access token" style={styles.input} secureTextEntry autoCapitalize="none"
+              autoComplete="off" importantForAutofill="no" textContentType="none"
               autoCorrect={false} value={accessToken} onChangeText={setAccessToken}
             />
           </View>
@@ -389,6 +449,12 @@ function BrokerCard({ data, busy, act }: SectionProps) {
             label="Connect" loading={busy} disabled={!clientId.trim() || !accessToken.trim()}
             onPress={() => void connect()}
           />
+          {broker?.tokenSteps ? (
+            <View style={styles.field}>
+              <Text style={styles.text}>How to get the {broker.name} access token</Text>
+              {broker.tokenSteps.map((step, i) => <Hint key={step}>{`${i + 1}. ${step}`}</Hint>)}
+            </View>
+          ) : null}
         </>
       ) : null}
       {account ? (

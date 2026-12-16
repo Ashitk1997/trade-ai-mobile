@@ -25,6 +25,23 @@ export type IndiaTrade = {
   entryAt?: string;
   exitAt?: string;
   exitRequested?: boolean;
+  /** Only for strategies that sell half at a first target; `quantity` stays the bought total. */
+  spotTarget1?: number;
+  target1Done?: boolean;
+  target1Quantity?: number;
+  target1Price?: number;
+};
+
+export type IndiaStrategy = {
+  id: string;
+  name: string;
+  side: string;
+  /** Limits and suggested values of this strategy; missing = no limit. */
+  timeframes?: number[];
+  evenLots?: boolean;
+  defaultSlBuffer?: number;
+  /** Indices on which it trades only on expiry day. */
+  expiryDayOnly?: string[];
 };
 
 export type IndiaOverview = {
@@ -33,8 +50,9 @@ export type IndiaOverview = {
   /** false: the India worker process is not running. */
   engineRunning: boolean;
   options: {
-    brokers: { id: string; name: string }[];
-    strategies: { id: string; name: string; side: string }[];
+    /** login: the broker's own login page. 'client' needs the client ID first; null = only a pasted token. */
+    brokers: { id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null }[];
+    strategies: IndiaStrategy[];
     underlyings: string[];
     timeframes: number[];
   };
@@ -58,13 +76,18 @@ export type IndiaOverview = {
 const EXIT_LABELS: Record<string, string> = {
   TARGET: 'Target',
   STOP_LOSS: 'Stop loss',
+  BREAKEVEN: 'Breakeven',
   SQUARE_OFF: '3:15 square-off',
   MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off',
   EXPIRED_NO_PRICE: 'Expired, no price',
 };
 
-export const exitLabel = (reason?: string) => EXIT_LABELS[reason ?? ''] ?? reason ?? '—';
+/** `half`: half was sold at the first target before this exit. */
+export function exitLabel(reason?: string, half = false): string {
+  const label = EXIT_LABELS[reason ?? ''] ?? reason ?? '—';
+  return half ? `TP1, then ${reason === 'TARGET' ? 'TP2' : label.toLowerCase()}` : label;
+}
 
 export function indiaFetch<T>(path: string, token: string, method = 'GET', body?: unknown): Promise<T> {
   return apiFetch<T>(`/india/${path}`, {
@@ -75,8 +98,11 @@ export function indiaFetch<T>(path: string, token: string, method = 'GET', body?
   });
 }
 
+/** Result of an open trade so far, with the half that was already sold. */
 export function openPnl(trade: IndiaTrade): number {
-  return ((trade.lastPrice ?? 0) - (trade.entryPrice ?? 0)) * (trade.quantity ?? 0);
+  const sold = trade.target1Quantity ?? 0;
+  const entry = trade.entryPrice ?? 0;
+  return ((trade.lastPrice ?? 0) - entry) * ((trade.quantity ?? 0) - sold) + ((trade.target1Price ?? 0) - entry) * sold;
 }
 
 export function rupees(value: number): string {

@@ -43,8 +43,8 @@ type DrawerLink = {
   label: string;
   icon: SymbolName;
   subtitle?: string;
-  /** Shown to admin and super admin only. */
-  adminOnly?: boolean;
+  /** Shown to customers only when India auto trade is open. Opens also when locked, so open trades stay visible. */
+  india?: boolean;
   target: { kind: 'tab'; screen: TabScreenName } | { kind: 'menu'; route: MenuRoute };
 };
 
@@ -139,7 +139,7 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         target: { kind: 'menu', route: '/(menu)/india-auto-trade' },
         icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
         subtitle: 'ATM options · paper',
-        adminOnly: true,
+        india: true,
       },
     ],
   },
@@ -412,9 +412,9 @@ export default function TabLayout() {
               {sections.map((section) => (
                 <View key={section.title} style={styles.drawerSection}>
                   <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                  {section.links.filter((item) => isAdmin || !item.adminOnly).map((item) => {
+                  {section.links.filter((item) => !item.india || isAdmin || access.indiaOpen).map((item) => {
                     const feature = linkFeature(item);
-                    const locked = Boolean(feature && !access.allows(feature));
+                    const locked = item.india ? access.indiaLocked : Boolean(feature && !access.allows(feature));
                     return (
                     <Pressable
                       key={item.label}
@@ -425,7 +425,7 @@ export default function TabLayout() {
                       <View style={styles.drawerItemText}>
                         <Text style={[styles.drawerLabel, { color: locked ? colors.muted : colors.text }]}>{item.label}</Text>
                         {locked ? (
-                          <Text style={[styles.drawerSub, { color: colors.muted }]}>Not in your plan · tap to upgrade</Text>
+                          <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.india ? 'Not in your plan' : 'Not in your plan · tap to upgrade'}</Text>
                         ) : item.subtitle ? (
                           <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.subtitle}</Text>
                         ) : null}

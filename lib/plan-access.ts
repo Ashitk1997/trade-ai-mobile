@@ -50,11 +50,20 @@ export type PlanAccess = {
   loaded: boolean;
   enforced: boolean;
   features: PlanFeature[];
+  /** India auto trade is open to customers (admins see its menu link anyway). */
+  indiaOpen: boolean;
+  /** India auto trade is sold separately, so it is locked without a paid plan also when plans are not enforced. */
+  indiaLocked: boolean;
   /** True when the feature is usable (always true until loaded, when not enforced, or for super admin). */
   allows: (feature: PlanFeature | undefined) => boolean;
 };
 
-type SubscriptionPayload = { features?: PlanFeature[]; featureAccessEnforced?: boolean };
+type SubscriptionPayload = {
+  features?: PlanFeature[];
+  paidFeatures?: PlanFeature[];
+  indiaOpen?: boolean;
+  featureAccessEnforced?: boolean;
+};
 
 let cache: { at: number; token: string; data: SubscriptionPayload } | null = null;
 const CACHE_MS = 60_000;
@@ -108,6 +117,8 @@ export function usePlanAccess(): PlanAccess {
     loaded: data !== null,
     enforced,
     features,
+    indiaOpen: Boolean(data?.indiaOpen),
+    indiaLocked: Boolean(data?.paidFeatures && !data.paidFeatures.includes('india_auto_trade')),
     allows: (feature) => !feature || !enforced || features.includes(feature),
   };
 }
