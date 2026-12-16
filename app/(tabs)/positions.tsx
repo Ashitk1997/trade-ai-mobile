@@ -360,9 +360,7 @@ export default function PositionsScreen() {
         token,
         body: JSON.stringify({ accountIds, profitProtect: settings }),
       });
-      const msg = settings.enabled
-        ? `Profit protect on ${payload.updated ?? accountIds.length} account(s).`
-        : `Profit protect off on ${payload.updated ?? accountIds.length} account(s).`;
+      const msg = `Saved on ${payload.updated ?? accountIds.length} account(s): profit protection ${settings.enabled ? 'on' : 'off'}, SL protection ${settings.lossGuard?.enabled ? 'on' : 'off'}.`;
       setProfitProtectMsg(msg);
       setActionMsg(msg);
     } catch (e) {
@@ -509,7 +507,7 @@ export default function PositionsScreen() {
         <>
           <Card>
             <ProfitProtectPicker
-              selectedAccountCount={connected.length}
+              accountIds={connected.map((a) => a.id)}
               busy={profitProtectBusy}
               statusMessage={profitProtectMsg}
               onApply={applyProfitProtect}

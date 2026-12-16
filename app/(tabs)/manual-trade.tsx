@@ -316,9 +316,7 @@ export default function ManualTradeScreen() {
         body: JSON.stringify({ accountIds: targetIds, profitProtect: settings }),
       });
       setProfitProtectMsg(
-        settings.enabled
-          ? `Applied on ${payload.updated ?? targetIds.length} account(s).`
-          : `Disabled on ${payload.updated ?? targetIds.length} account(s).`,
+        `Saved on ${payload.updated ?? targetIds.length} account(s): profit protection ${settings.enabled ? 'on' : 'off'}, SL protection ${settings.lossGuard?.enabled ? 'on' : 'off'}.`,
       );
     } catch (e) {
       setProfitProtectMsg(e instanceof ApiError ? e.message : 'Could not save profit protection');
@@ -606,7 +604,7 @@ export default function ManualTradeScreen() {
 
           <Card>
             <ProfitProtectPicker
-              selectedAccountCount={targetIds.length}
+              accountIds={targetIds}
               busy={profitProtectBusy}
               statusMessage={profitProtectMsg}
               onApply={applyProfitProtect}

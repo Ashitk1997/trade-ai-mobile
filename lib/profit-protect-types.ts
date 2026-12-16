@@ -74,6 +74,29 @@ export function lossGuardUsdExamples(usdPer001: string): string {
   return [0.01, 0.02, 0.05, 0.1].map((lot) => `${lot} lot = $${Number((v * lot * 100).toFixed(2))}`).join(' · ');
 }
 
+/** Re-entry SL per symbol (API: auto-trade/reentry-sl-by-symbol.util.ts). */
+export type ReentrySlRow = { symbol: string; points: number };
+export type ReentrySlFormRow = { symbol: string; points: string };
+
+export function reentrySlToForm(rows?: ReentrySlRow[] | null): ReentrySlFormRow[] {
+  return (rows ?? []).map((r) => ({ symbol: r.symbol, points: String(r.points) }));
+}
+
+function validReentrySlRow(row: ReentrySlFormRow): boolean {
+  const points = Number(row.points);
+  return /[A-Za-z0-9]/.test(row.symbol) && Number.isFinite(points) && points >= 0.00001;
+}
+
+export function reentrySlFromForm(rows: ReentrySlFormRow[]): ReentrySlRow[] {
+  return rows
+    .filter(validReentrySlRow)
+    .map((r) => ({ symbol: r.symbol.trim().slice(0, 32), points: Math.min(100000, Number(r.points)) }));
+}
+
+export function incompleteReentrySlRows(rows: ReentrySlFormRow[]): boolean {
+  return rows.some((r) => !validReentrySlRow(r));
+}
+
 export type ProfitProtectSettings = {
   enabled?: boolean;
   bookPct?: number;
@@ -86,6 +109,7 @@ export type ProfitProtectSettings = {
   reEntryEnabled?: boolean;
   reEntryUseLastBookVolume?: boolean;
   reEntrySlPoints?: number;
+  reEntrySlBySymbol?: ReentrySlRow[];
   maxCycles?: number;
   untilTpOnly?: boolean;
   oppositeFilter?: boolean;
@@ -97,6 +121,7 @@ export type ProfitProtectSettings = {
 
 export type ProfitProtectForm = {
   enabled: boolean;
+  lossGuard?: LossGuardForm;
   bookPct: string;
   bookRetracePct: string;
   bookVolumePct: string;
@@ -107,6 +132,8 @@ export type ProfitProtectForm = {
   reEntryEnabled: boolean;
   reEntryUseLastBookVolume: boolean;
   reEntrySlPoints: string;
+  /** undefined = not loaded; the API then keeps the stored list. */
+  reEntrySlBySymbol?: ReentrySlFormRow[];
   maxCycles: string;
   untilTpOnly: boolean;
   oppositeFilter: boolean;
@@ -154,6 +181,8 @@ export function settingsToForm(raw: ProfitProtectSettings): ProfitProtectForm {
     targetLadderEnabled: Boolean(raw.targetLadderEnabled),
     targetLadderTp1Pct: String(raw.targetLadderTp1Pct ?? 25),
     targetLadderTp2Pct: String(raw.targetLadderTp2Pct ?? 25),
+    lossGuard: lossGuardToForm(raw.lossGuard),
+    ...(raw.reEntrySlBySymbol ? { reEntrySlBySymbol: reentrySlToForm(raw.reEntrySlBySymbol) } : {}),
   };
 }
 
@@ -176,17 +205,19 @@ export function formToPayload(form: ProfitProtectForm): ProfitProtectSettings {
       : {}),
     bookVolumePct: Number.isFinite(bookVolumePct) ? Math.min(100, Math.max(1, bookVolumePct)) : 50,
     fullCloseRetracePct: Number.isFinite(fullCloseRetrace) ? Math.min(99, Math.max(0, fullCloseRetrace)) : 40,
-    minPeakPoints: Number.isFinite(minPeak) ? Math.max(0, minPeak) : 10,
+    minPeakPoints: Number.isFinite(minPeak) ? Math.min(5000, Math.max(0, minPeak)) : 10,
     minPeakMode: form.minPeakMode,
     minRiskPct: Number.isFinite(minRisk) ? Math.min(99, Math.max(1, minRisk)) : 50,
     reEntryEnabled: form.reEntryEnabled,
     reEntryUseLastBookVolume: form.reEntryUseLastBookVolume,
-    reEntrySlPoints: Number.isFinite(reSl) ? Math.max(0.01, reSl) : 10,
-    maxCycles: Number.isFinite(maxCy) ? Math.max(0, maxCy) : 2,
+    reEntrySlPoints: Number.isFinite(reSl) ? Math.min(500, Math.max(0.01, reSl)) : 10,
+    maxCycles: Number.isFinite(maxCy) ? Math.min(50, Math.max(0, maxCy)) : 2,
     untilTpOnly: form.untilTpOnly,
     oppositeFilter: form.oppositeFilter,
     targetLadderEnabled: form.targetLadderEnabled,
     targetLadderTp1Pct: Number.isFinite(ladderTp1) ? Math.min(99, Math.max(1, ladderTp1)) : 25,
     targetLadderTp2Pct: Number.isFinite(ladderTp2) ? Math.min(99, Math.max(1, ladderTp2)) : 25,
+    ...(form.lossGuard ? { lossGuard: lossGuardFromForm(form.lossGuard) } : {}),
+    ...(form.reEntrySlBySymbol ? { reEntrySlBySymbol: reentrySlFromForm(form.reEntrySlBySymbol) } : {}),
   };
 }

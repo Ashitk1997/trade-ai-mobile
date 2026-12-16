@@ -10,12 +10,13 @@ import {
   View,
 } from 'react-native';
 
+import { FusionProtectionCard } from '@/components/FusionProtectionCard';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { apiFetch } from '@/lib/api';
 
-type Tab = 'journal' | 'alerts' | 'news';
+type Tab = 'journal' | 'alerts' | 'news' | 'protection';
 
 type FusionAlert = {
   _id?: string;
@@ -181,19 +182,19 @@ export default function FusionAgentScreen() {
       >
         <Eyebrow>FUSION AI</Eyebrow>
         <Title>Fusion AI Agent</Title>
-        <Hint>Journal · Alerts · News (same as web)</Hint>
+        <Hint>Journal · Alerts · News · SL and profit protection</Hint>
         {status?.hint_mr ? <Text style={[styles.hint, { color: colors.muted }]}>{status.hint_mr}</Text> : null}
         {msg ? <Text style={[styles.msg, { color: colors.accent }]}>{msg}</Text> : null}
 
         <View style={styles.tabs}>
-          {(['journal', 'alerts', 'news'] as Tab[]).map((t) => (
+          {(['journal', 'alerts', 'news', 'protection'] as Tab[]).map((t) => (
             <Pressable
               key={t}
               onPress={() => setTab(t)}
               style={[styles.tab, tab === t && { borderColor: colors.accent }]}
             >
               <Text style={{ color: tab === t ? colors.accent : colors.muted, fontWeight: '600' }}>
-                {t === 'journal' ? 'Journal' : t === 'alerts' ? 'Alerts' : 'News'}
+                {t === 'journal' ? 'Journal' : t === 'alerts' ? 'Alerts' : t === 'news' ? 'News' : 'Protect'}
               </Text>
             </Pressable>
           ))}
@@ -265,6 +266,8 @@ export default function FusionAgentScreen() {
             ))}
           </>
         )}
+
+        {tab === 'protection' && <FusionProtectionCard />}
 
         {tab === 'news' && (
           <>

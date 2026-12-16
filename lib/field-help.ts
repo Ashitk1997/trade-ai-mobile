@@ -99,6 +99,11 @@ const HELP = {
     mr: 'पूर्ण position book झाल्यावर price मागच्या peak च्या पुढे गेला की trade पुन्हा उघडतो. का: trend पुढे चालू राहिला तर तो पकडता यावा. Max cycles, TP ("Until TP only" सह) किंवा price signal SL कडे परत गेला तर थांबतं.',
     hi: 'पूरी position book होने के बाद price पिछले peak के पार जाए तो trade फिर खोलता है. क्यों: trend आगे चले तो उसे पकड़ सकें. Max cycles, TP ("Until TP only" के साथ) या price signal SL की तरफ लौटे तो रुकता है.',
   },
+  reSlSymbol: {
+    en: 'A separate re-entry stop-loss for each symbol, in points from the entry price. Example: XAUUSD 5, BTCUSD 50, XAGUSD 0.3. A symbol that is not listed uses the general re-entry SL.',
+    mr: 'प्रत्येक symbol साठी वेगळा re-entry SL, entry price पासून points मध्ये. उदाहरण: XAUUSD 5, BTCUSD 50, XAGUSD 0.3. यादीत नसलेल्या symbol ला सामान्य re-entry SL लागतो.',
+    hi: 'हर symbol के लिए अलग re-entry SL, entry price से points में. उदाहरण: XAUUSD 5, BTCUSD 50, XAGUSD 0.3. जो symbol सूची में नहीं है, उस पर सामान्य re-entry SL लगता है.',
+  },
   ppReentrySl: {
     en: 'Stop-loss of a profit-protection re-entry, in points from its entry. Small = little risk on the re-entry.',
     mr: 'Profit protection re-entry चा SL, entry पासून points मध्ये. कमी = re-entry वर कमी risk.',

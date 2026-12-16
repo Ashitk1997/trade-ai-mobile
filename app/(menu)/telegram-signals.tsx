@@ -7,6 +7,21 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { apiFetch } from '@/lib/api';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { TipLabel } from '@/components/InfoTip';
+import { LossGuardFields } from '@/components/LossGuardFields';
+import { ProfitProtectFields } from '@/components/ProfitProtectFields';
+import { ReentrySlBySymbol } from '@/components/ReentrySlBySymbol';
+import {
+  EMPTY_LOSS_GUARD_FORM,
+  formToPayload,
+  reentrySlToForm,
+  settingsToForm,
+  type ProfitProtectForm,
+  type ProfitProtectSettings,
+} from '@/lib/profit-protect-types';
+
+function profitProtectForm(saved?: ProfitProtectSettings): ProfitProtectForm {
+  return { ...settingsToForm(saved ?? {}), reEntrySlBySymbol: reentrySlToForm(saved?.reEntrySlBySymbol) };
+}
 
 function normalizeGroups(payload: unknown): GroupRow[] {
   if (!Array.isArray(payload)) return [];
@@ -55,6 +70,8 @@ type SmartOrderSettings = {
 type AutoTradeAccountRow = {
   accountId: string;
   volume: number;
+  /** Not sent = the API keeps what is saved. */
+  profitProtect?: ProfitProtectSettings;
   smartOrder?: SmartOrderSettings;
 };
 
@@ -155,6 +172,9 @@ export default function TelegramSignalsScreen() {
   const [defaultVolume, setDefaultVolume] = useState('0.01');
   const [smartOrderByAccount, setSmartOrderByAccount] = useState<Record<string, SmartOrderAccountForm>>({});
   const smartInitialized = useRef(false);
+  const [protectByAccount, setProtectByAccount] = useState<Record<string, ProfitProtectForm>>({});
+  /** Unsaved protection edits: the 30 s refresh must not replace the trade form. */
+  const protectEdited = useRef(false);
   const [entryTol, setEntryTol] = useState('3');
   const [trailEnabled, setTrailEnabled] = useState(false);
   const [trailStart, setTrailStart] = useState('20');
@@ -167,7 +187,11 @@ export default function TelegramSignalsScreen() {
   );
 
   const applyAutoTradeState = useCallback((st: ConnectionStatus | null) => {
+    if (protectEdited.current) return;
     const merged = mergeAutoTradeFromStatus(st);
+    setProtectByAccount(
+      Object.fromEntries((st?.autoTradeAccounts ?? []).map((row) => [row.accountId, profitProtectForm(row.profitProtect)])),
+    );
     setPickedAccounts(merged.picked);
     setVolumesByAccount((prev) => ({ ...prev, ...merged.volumes }));
     setDefaultVolume(merged.defaultVolume);
@@ -226,6 +250,11 @@ export default function TelegramSignalsScreen() {
     setSignals(sg);
   }, [applyAutoTradeState, token]);
 
+  function patchProtect(accountId: string, patch: Partial<ProfitProtectForm>) {
+    protectEdited.current = true;
+    setProtectByAccount((prev) => ({ ...prev, [accountId]: { ...(prev[accountId] ?? profitProtectForm()), ...patch } }));
+  }
+
   function smartOrderPayloadForSave(
     form: SmartOrderAccountForm,
   ): SmartOrderSettings | undefined {
@@ -281,6 +310,7 @@ export default function TelegramSignalsScreen() {
       rows.push({
         accountId: account.id,
         volume,
+        ...(protectByAccount[account.id] ? { profitProtect: formToPayload(protectByAccount[account.id]!) } : {}),
         smartOrder,
       });
     }
@@ -316,6 +346,7 @@ export default function TelegramSignalsScreen() {
         omitTakeProfit: trailEnabled,
       }),
     });
+    protectEdited.current = false;
     setMessage(
       enabled
         ? `Auto-trade on ${accountVolumes?.length ?? 0} account(s).`
@@ -523,6 +554,7 @@ export default function TelegramSignalsScreen() {
                 {mt5Accounts.map((account) => {
                   const picked = Boolean(pickedAccounts[account.id]);
                   const smart = smartOrderByAccount[account.id] ?? DEFAULT_SMART_ORDER;
+                  const protect = protectByAccount[account.id] ?? profitProtectForm();
                   return (
                     <View key={account.id}>
                       <View style={[styles.autoAcctRow, { borderColor: colors.line }]}>
@@ -605,6 +637,30 @@ export default function TelegramSignalsScreen() {
                               />
                             </>
                           ) : null}
+                          <View style={[styles.rowBetween, { marginTop: 8 }]}>
+                            <TipLabel k="ppMain" style={{ color: colors.text, fontSize: 11, fontWeight: '600' }}>Profit protection</TipLabel>
+                            <Switch
+                              value={protect.enabled}
+                              disabled={busy}
+                              onValueChange={(enabled) => patchProtect(account.id, { enabled })}
+                            />
+                          </View>
+                          {protect.enabled ? (
+                            <ProfitProtectFields form={protect} onChange={(patch) => patchProtect(account.id, patch)} disabled={busy} />
+                          ) : null}
+                          <LossGuardFields
+                            value={protect.lossGuard ?? EMPTY_LOSS_GUARD_FORM}
+                            onChange={(lossGuard) => patchProtect(account.id, { lossGuard })}
+                            disabled={busy}
+                          />
+                          {protect.enabled || protect.lossGuard?.enabled ? (
+                            <ReentrySlBySymbol
+                              rows={protect.reEntrySlBySymbol ?? []}
+                              onChange={(reEntrySlBySymbol) => patchProtect(account.id, { reEntrySlBySymbol })}
+                              disabled={busy}
+                            />
+                          ) : null}
+                          <Hint>Protection changes apply after “Save trade settings” below.</Hint>
                         </View>
                       ) : null}
                     </View>

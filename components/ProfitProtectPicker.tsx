@@ -1,41 +1,87 @@
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
-import { useAppTheme } from '@/context/AppThemeContext';
+import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import { apiFetch } from '@/lib/api';
 import { LossGuardFields } from '@/components/LossGuardFields';
+import { ProfitProtectFields } from '@/components/ProfitProtectFields';
+import { ReentrySlBySymbol } from '@/components/ReentrySlBySymbol';
 import { TipLabel } from '@/components/InfoTip';
 import {
   EMPTY_LOSS_GUARD_FORM,
   EMPTY_PROFIT_PROTECT_FORM,
   formToPayload,
-  lossGuardFromForm,
-  type LossGuardForm,
+  reentrySlToForm,
   settingsToForm,
   type ProfitProtectForm,
   type ProfitProtectSettings,
 } from '@/lib/profit-protect-types';
 
+type SavedRow = { accountId: string; displayName?: string; accountLogin: string; profitProtect: ProfitProtectSettings | null };
+
 export function ProfitProtectPicker({
-  selectedAccountCount,
+  accountIds,
   busy,
   statusMessage,
   onApply,
 }: {
-  selectedAccountCount: number;
+  /** Accounts the settings are applied to; the form starts from what is saved on the first one. */
+  accountIds: string[];
   busy?: boolean;
   statusMessage?: string;
   onApply: (settings: ProfitProtectSettings) => void | Promise<void>;
 }) {
   const styles = useThemedStyles(createStyles);
-  const { colors } = useAppTheme();
+  const { token } = useAuth();
   const [presetId, setPresetId] = useState<ProfitProtectPresetId>('off');
-  const [form, setForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
-  const [lossGuard, setLossGuard] = useState<LossGuardForm>({ ...EMPTY_LOSS_GUARD_FORM });
+  const [form, setFormState] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM, lossGuard: { ...EMPTY_LOSS_GUARD_FORM } });
+  const [loadNote, setLoadNote] = useState('');
+  const [loading, setLoading] = useState(false);
+  /** Once the user edits, a change of selected accounts no longer replaces the form. */
+  const edited = useRef(false);
+  const setForm: typeof setFormState = (next) => {
+    edited.current = true;
+    setFormState(next);
+  };
+  const selectedAccountCount = accountIds.length;
+  const accountKey = accountIds.join(',');
+
+  // Start from what is saved on the first selected account, so Apply does not reset the rest.
+  useEffect(() => {
+    if (!token || !accountKey || edited.current) return;
+    let active = true;
+    setLoading(true);
+    apiFetch<{ accounts?: SavedRow[] }>('/brokers/accounts/manual-profit-protect', { token, skipLoader: true })
+      .then((payload) => {
+        if (!active || edited.current) return;
+        const rows = accountKey.split(',').flatMap((id) => payload.accounts?.find((a) => a.accountId === id) ?? []);
+        const first = rows[0];
+        if (!first) return;
+        const saved = first.profitProtect ?? {};
+        setFormState({ ...settingsToForm(saved), reEntrySlBySymbol: reentrySlToForm(saved.reEntrySlBySymbol) });
+        setPresetId(saved.enabled ? 'custom' : 'off');
+        const same = rows.every((r) => JSON.stringify(r.profitProtect ?? {}) === JSON.stringify(saved));
+        setLoadNote(
+          same
+            ? ''
+            : `The selected accounts have different saved settings. Showing ${first.displayName || first.accountLogin}; Apply replaces all of them.`,
+        );
+      })
+      .catch(() => {
+        if (active) setLoadNote('Saved settings could not be loaded. Apply replaces what is saved.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      setLoading(false);
+    };
+  }, [accountKey, token]);
 
   const activePreset = useMemo(
     () => PROFIT_PROTECT_PRESETS.find((p) => p.id === presetId) ?? PROFIT_PROTECT_PRESETS[0]!,
@@ -45,7 +91,13 @@ export function ProfitProtectPicker({
   function pickPreset(id: ProfitProtectPresetId) {
     setPresetId(id);
     const preset = PROFIT_PROTECT_PRESETS.find((p) => p.id === id);
-    if (preset) setForm(settingsToForm(preset.settings));
+    if (!preset) return;
+    // Presets cover the profit side only; keep the SL protection and the per-symbol SL as the user set it.
+    setForm((prev) => ({
+      ...settingsToForm(preset.settings),
+      lossGuard: prev.lossGuard ?? { ...EMPTY_LOSS_GUARD_FORM },
+      reEntrySlBySymbol: prev.reEntrySlBySymbol,
+    }));
   }
 
   return (
@@ -73,76 +125,38 @@ export function ProfitProtectPicker({
           );
         })}
       </View>
-      {presetId !== 'off' && presetId === 'custom' ? (
-        <View style={styles.custom}>
-          <TipLabel k="ppPeakLock" style={styles.label}>Peak lock %</TipLabel>
-          <TextInput
-            style={styles.input}
-            value={form.bookPct}
-            onChangeText={(t) => setForm((f) => ({ ...f, bookPct: t }))}
-            keyboardType="number-pad"
-            placeholderTextColor={colors.quiet}
-          />
-          <TipLabel k="ppBookRetrace" style={styles.label}>Book retrace % (optional)</TipLabel>
-          <TextInput
-            style={styles.input}
-            value={form.bookRetracePct}
-            onChangeText={(t) => setForm((f) => ({ ...f, bookRetracePct: t }))}
-            keyboardType="number-pad"
-            placeholderTextColor={colors.quiet}
-          />
-          <TipLabel k="ppBookVolume" style={styles.label}>Partial close %</TipLabel>
-          <TextInput
-            style={styles.input}
-            value={form.bookVolumePct}
-            onChangeText={(t) => setForm((f) => ({ ...f, bookVolumePct: t }))}
-            keyboardType="number-pad"
-            placeholderTextColor={colors.quiet}
-          />
-          <TipLabel k="ppMinPeak" style={styles.label}>Min peak mode</TipLabel>
-          <View style={styles.pickerWrap}>
-            <Picker
-              selectedValue={form.minPeakMode}
-              onValueChange={(v) => setForm((f) => ({ ...f, minPeakMode: v as 'POINTS' | 'RISK_PCT' }))}
-              style={styles.picker}
-            >
-              <Picker.Item label="Fixed points" value="POINTS" />
-              <Picker.Item label="% of SL risk" value="RISK_PCT" />
-            </Picker>
-          </View>
-          <View style={styles.switchRow}>
-            <TipLabel k="ppReentry" style={styles.switchLabel}>Re-entry</TipLabel>
-            <Switch
-              value={form.reEntryEnabled}
-              onValueChange={(v) => setForm((f) => ({ ...f, reEntryEnabled: v }))}
-              trackColor={{ false: colors.line, true: colors.mintDim }}
-              thumbColor={form.reEntryEnabled ? colors.mint : colors.quiet}
-            />
-          </View>
-          <View style={styles.switchRow}>
-            <TipLabel k="ppLadder" style={styles.switchLabel}>TP ladder</TipLabel>
-            <Switch
-              value={form.targetLadderEnabled}
-              onValueChange={(v) => setForm((f) => ({ ...f, targetLadderEnabled: v }))}
-              trackColor={{ false: colors.line, true: colors.mintDim }}
-              thumbColor={form.targetLadderEnabled ? colors.mint : colors.quiet}
-            />
-          </View>
-        </View>
+      {presetId === 'custom' ? (
+        <ProfitProtectFields form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} disabled={busy} />
       ) : null}
       {presetId !== 'off' && presetId !== 'custom' ? (
         <Text style={styles.activeLine}>
           Active: {activePreset.title} — {activePreset.hint}
         </Text>
       ) : null}
-      <LossGuardFields value={lossGuard} onChange={setLossGuard} disabled={busy} />
+      <LossGuardFields
+        value={form.lossGuard ?? EMPTY_LOSS_GUARD_FORM}
+        onChange={(lossGuard) => setForm((f) => ({ ...f, lossGuard }))}
+        disabled={busy}
+      />
+      {form.enabled || form.lossGuard?.enabled ? (
+        <ReentrySlBySymbol
+          rows={form.reEntrySlBySymbol ?? []}
+          onChange={(reEntrySlBySymbol) => setForm((f) => ({ ...f, reEntrySlBySymbol }))}
+          disabled={busy}
+        />
+      ) : null}
+      {loadNote ? <Text style={styles.hint}>{loadNote}</Text> : null}
       {statusMessage ? <Text style={styles.ok}>{statusMessage}</Text> : null}
       <PrimaryButton
         label={busy ? 'Saving…' : `Apply to ${selectedAccountCount} account${selectedAccountCount === 1 ? '' : 's'}`}
         variant="mint"
         loading={busy}
-        disabled={busy || selectedAccountCount === 0}
-        onPress={() => void onApply({ ...formToPayload(form), lossGuard: lossGuardFromForm(lossGuard) })}
+        disabled={busy || loading || selectedAccountCount === 0}
+        onPress={() => {
+          const payload = formToPayload(form);
+          // The API allows at most 20 cycles for manual trades (50 for Telegram).
+          void onApply({ ...payload, maxCycles: Math.min(20, payload.maxCycles ?? 2) });
+        }}
       />
     </View>
   );
@@ -177,28 +191,7 @@ function createStyles(theme: ThemeColors) {
       lineHeight: 14,
       flexShrink: 1,
     },
-    custom: { gap: 4, marginTop: 4 },
     label: { color: theme.muted, fontSize: 11, marginTop: 6 },
-    input: {
-      borderWidth: 1,
-      borderColor: theme.line,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      color: theme.text,
-      backgroundColor: '#111614',
-      fontSize: 14,
-    },
-    pickerWrap: {
-      borderWidth: 1,
-      borderColor: theme.line,
-      borderRadius: 8,
-      backgroundColor: '#111614',
-      marginTop: 4,
-    },
-    picker: { color: theme.text },
-    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-    switchLabel: { color: theme.text, fontSize: 13 },
     activeLine: { color: theme.muted, fontSize: 11, lineHeight: 16 },
     ok: { color: theme.mint, fontSize: 12, fontWeight: '600' },
   });

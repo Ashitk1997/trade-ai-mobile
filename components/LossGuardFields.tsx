@@ -31,7 +31,7 @@ export function LossGuardFields({
   return (
     <View style={styles.wrap}>
       <View style={styles.switchRow}>
-        <TipLabel k="lgMain" style={styles.switchLabel}>SL protection: early exit before SL + re-entry</TipLabel>
+        <View style={styles.switchText}><TipLabel k="lgMain" style={styles.switchLabel}>SL protection: early exit before SL + re-entry</TipLabel></View>
         <Switch
           value={value.enabled}
           disabled={disabled}
@@ -115,7 +115,7 @@ export function LossGuardFields({
             </Text>
           )}
           <View style={[styles.switchRow, { marginTop: 10 }]}>
-            <TipLabel k="lgAi" style={styles.switchLabel}>AI re-entry (Fusion direction)</TipLabel>
+            <View style={styles.switchText}><TipLabel k="lgAi" style={styles.switchLabel}>AI re-entry (Fusion direction)</TipLabel></View>
             <Switch
               value={value.aiReentry}
               disabled={disabled}
@@ -152,8 +152,9 @@ export function LossGuardFields({
                 less for SELL, from the last 10 minutes) and price has bounced 10 pips (1.0 on XAUUSD) from its worst
                 point. Example BUY 4000, SL 3990, exit 3997: price falls to 3990.5, turns up, Fusion says BUY → re-entry at
                 3991.5 with SL {(3991.5 - (Number.parseFloat(value.aiSlPoints) || 5)).toFixed(1)}. This trade is not
-                closed early at the exit level; it ends at its own SL or TP. Needs the Fusion agent on, with this symbol in
-                its list.
+                closed early at the exit level; it ends at its own SL or TP. The SL is measured from the
+                real fill price and checked on the broker. It must be at least twice the spread, otherwise the re-entry
+                waits. Needs the Fusion agent on, with this symbol in its list.
               </Text>
             </>
           ) : null}
@@ -175,6 +176,7 @@ function createStyles(theme: ThemeColors) {
       borderColor: theme.line,
     },
     switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    switchText: { flex: 1, minWidth: 0, marginRight: 8 },
     switchLabel: { color: theme.text, fontSize: 13, flexShrink: 1, marginRight: 8 },
     label: { color: theme.muted, fontSize: 11, marginTop: 6 },
     input: {
