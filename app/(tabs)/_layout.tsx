@@ -32,15 +32,21 @@ type MenuRoute =
   | '/(menu)/candlestick-strategies-combined'
   | '/(menu)/india-candlestick-strategies'
   | '/(menu)/india-candlestick-strategy'
+  | '/(menu)/india-auto-trade'
   | '/(menu)/owner'
   | '/(menu)/owner-customers'
   | '/(menu)/owner-plans'
   | '/(menu)/owner-payments'
   | '/(menu)/owner-mrpc';
 
-type DrawerLink =
-  | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'tab'; screen: TabScreenName } }
-  | { label: string; icon: SymbolName; subtitle?: string; target: { kind: 'menu'; route: MenuRoute } };
+type DrawerLink = {
+  label: string;
+  icon: SymbolName;
+  subtitle?: string;
+  /** Shown to admin and super admin only. */
+  adminOnly?: boolean;
+  target: { kind: 'tab'; screen: TabScreenName } | { kind: 'menu'; route: MenuRoute };
+};
 
 const TAB_BAR_CONTENT_HEIGHT = 62;
 const TAB_BAR_PADDING_TOP = 8;
@@ -127,6 +133,13 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         target: { kind: 'menu', route: '/(menu)/india-candlestick-strategies' },
         icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
         subtitle: 'NSE · Upstox · alerts',
+      },
+      {
+        label: 'India auto trade',
+        target: { kind: 'menu', route: '/(menu)/india-auto-trade' },
+        icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
+        subtitle: 'ATM options · paper',
+        adminOnly: true,
       },
     ],
   },
@@ -240,6 +253,7 @@ export default function TabLayout() {
   const { user, signOut } = useAuth();
   const { colors } = useAppTheme();
   const access = usePlanAccess();
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const sections = user?.role === 'super_admin' ? [ownerSection, ...drawerSections] : drawerSections;
   /** Tab press guard: a tab outside the plan opens the Plan screen instead (the API enforces too). */
   const lockedTab = (screen: TabScreenName) => {
@@ -398,7 +412,7 @@ export default function TabLayout() {
               {sections.map((section) => (
                 <View key={section.title} style={styles.drawerSection}>
                   <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                  {section.links.map((item) => {
+                  {section.links.filter((item) => isAdmin || !item.adminOnly).map((item) => {
                     const feature = linkFeature(item);
                     const locked = Boolean(feature && !access.allows(feature));
                     return (

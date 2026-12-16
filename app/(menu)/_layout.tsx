@@ -41,6 +41,7 @@ export default function MenuLayout() {
       <Stack.Screen name="economic-news" options={{ title: 'Economic news' }} />
       <Stack.Screen name="fusion-agent" options={{ title: 'Fusion AI Agent' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="india-auto-trade" options={{ title: 'India auto trade' }} />
       <Stack.Screen name="owner" options={{ title: 'Owner dashboard' }} />
       <Stack.Screen name="owner-customers" options={{ title: 'Customers' }} />
       <Stack.Screen name="owner-customer" options={{ title: 'Customer' }} />
