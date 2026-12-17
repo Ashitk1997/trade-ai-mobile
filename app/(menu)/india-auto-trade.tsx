@@ -6,13 +6,14 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { IndiaBacktest } from '@/components/IndiaBacktest';
+import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, StatusPill, Title } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useIndiaStrategyForm } from '@/hooks/useIndiaStrategyForm';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
-  exitLabel, indiaFetch, istTime, openPnl, rupees,
+  exitLabel, indiaFetch, istTime, openPnl, rupees, trailText,
   type IndiaOverview, type IndiaTrade,
 } from '@/lib/india-auto-trade';
 
@@ -200,6 +201,7 @@ export default function IndiaAutoTradeScreen() {
               <Text style={styles.text}>
                 {row.underlying} · {row.timeframe} min · {row.lots} {row.lots === 1 ? 'lot' : 'lots'} · SL buffer {row.slBufferPoints} pts
               </Text>
+              {row.trailDistanceR === undefined ? null : <Text style={styles.muted}>SL trail {trailText(row)}</Text>}
               <Text style={styles.text}>
                 Trades {row.stats.trades} · wins {row.stats.wins} ·{' '}
                 <Text style={tone(row.stats.pnl)}>{rupees(row.stats.pnl)}</Text>
@@ -284,12 +286,13 @@ function TradeLevels({ trade, name }: { trade: IndiaTrade; name: string }) {
   return (
     <>
       <Text style={styles.text}>
-        Index entry {trade.spotEntry} · SL {trade.target1Done ? `${trade.spotEntry} (breakeven)` : trade.spotStop} ·{' '}
+        Index entry {trade.spotEntry} · SL {trade.trailStop !== undefined ? `${trade.trailStop} (trailing)` : trade.target1Done ? `${trade.spotEntry} (breakeven)` : trade.spotStop} ·{' '}
         {trade.spotTarget1 === undefined ? `target ${trade.spotTarget}` : `TP1 ${trade.spotTarget1} · TP2 ${trade.spotTarget}`}
       </Text>
       {trade.target1Done ? (
         <Text style={styles.profit}>TP1 hit: {trade.target1Quantity} sold at {trade.target1Price}</Text>
       ) : null}
+      {trade.trailDistanceR === undefined ? null : <Text style={styles.muted}>SL trail {trailText(trade)}</Text>}
       <Text style={styles.muted}>{name} · {trade.underlying} {trade.timeframe}m</Text>
     </>
   );
@@ -333,12 +336,13 @@ function AddStrategy({ data, busy, act }: SectionProps) {
   } = useIndiaStrategyForm(data.options);
   const [underlying, setUnderlying] = useState(underlyings[0] ?? '');
   const [visible, setVisible] = useState(false);
+  const [trail, setTrail] = useState(TRAIL_OFF);
 
   if (!visible) return <PrimaryButton label="Add strategy" onPress={() => setVisible(true)} />;
 
   async function add() {
     const added = await act('deployments', 'POST', {
-      strategyId, underlying, timeframe, lots: Number(lots), slBufferPoints: Number(buffer),
+      strategyId, underlying, timeframe, lots: Number(lots), slBufferPoints: Number(buffer), ...trailSettings(trail),
     });
     if (added) setVisible(false);
   }
@@ -371,9 +375,10 @@ function AddStrategy({ data, busy, act }: SectionProps) {
           />
         </View>
       </View>
+      <IndiaTrailFields value={trail} onChange={setTrail} />
       <View style={styles.actions}>
         <PrimaryButton fill label="Cancel" variant="ghost" disabled={busy} onPress={() => setVisible(false)} />
-        <PrimaryButton fill label="Add" disabled={busy || !valid} onPress={() => void add()} />
+        <PrimaryButton fill label="Add" disabled={busy || !valid || !trailValid(trail)} onPress={() => void add()} />
       </View>
     </Card>
   );
@@ -390,7 +395,10 @@ function BrokerCard({ data, busy, act, login }: SectionProps & {
   const [clientId, setClientId] = useState(account?.clientId ?? '');
   const [accessToken, setAccessToken] = useState('');
   const expired = account ? new Date(account.tokenExpiresAt).getTime() <= Date.now() : false;
-  const showForm = !account || expired || editing;
+  /** Live prices come from the login, so nothing works without it. */
+  const needsLogin = brokers.find((b) => b.id === account?.brokerId)?.needsLogin ?? true;
+  const mustLogIn = expired && needsLogin;
+  const showForm = !account || mustLogIn || editing;
   const broker = brokers.find((b) => b.id === brokerId);
 
   async function connect() {
@@ -410,8 +418,8 @@ function BrokerCard({ data, busy, act, login }: SectionProps & {
           <Text style={styles.cardTitle}>
             {brokers.find((b) => b.id === account.brokerId)?.name ?? account.brokerId} · {account.clientId}
           </Text>
-          <Text style={expired ? styles.loss : styles.text}>
-            {expired ? 'Token has expired. Paste a new one.' : `Token valid until ${istTime(account.tokenExpiresAt)}`}
+          <Text style={mustLogIn ? styles.loss : styles.text}>
+            {mustLogIn ? 'Token has expired. Paste a new one.' : expired ? 'Login has ended. Paper trading goes on without it.' : `Token valid until ${istTime(account.tokenExpiresAt)}`}
           </Text>
           {account.lastError ? <Text style={styles.loss}>{account.lastError}</Text> : null}
         </>

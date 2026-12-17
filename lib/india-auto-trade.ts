@@ -4,7 +4,17 @@ import { apiFetch } from './api';
 
 type Stats = { trades: number; wins: number; pnl: number };
 
-export type IndiaTrade = {
+/** Trailing stop settings of a strategy; off when `trailDistanceR` is missing. */
+export type TrailSettings = { trailStartR?: number; trailDistanceR?: number; trailRemoveTarget?: boolean };
+/** For lists: "Off", or when it starts, how far behind, and whether the target was removed. */
+export function trailText(t: TrailSettings): string {
+  return t.trailDistanceR === undefined ? 'Off'
+    : `from ${t.trailStartR ?? 0}R profit, ${t.trailDistanceR}R behind${t.trailRemoveTarget ? ', no target' : ''}`;
+}
+
+export type IndiaTrade = TrailSettings & {
+  /** Where the trailing stop is now (index level), once it has moved. */
+  trailStop?: number;
   _id: string;
   strategyId: string;
   underlying: string;
@@ -51,13 +61,14 @@ export type IndiaOverview = {
   engineRunning: boolean;
   options: {
     /** login: the broker's own login page. 'client' needs the client ID first; null = only a pasted token. */
-    brokers: { id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null }[];
+    // needsLogin false: paper trading goes on after the login has ended.
+    brokers: { id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null; needsLogin?: boolean }[];
     strategies: IndiaStrategy[];
     underlyings: string[];
     timeframes: number[];
   };
   account: { brokerId: string; clientId: string; tokenExpiresAt: string; lastError?: string } | null;
-  deployments: {
+  deployments: (TrailSettings & {
     _id: string;
     strategyId: string;
     underlying: string;
@@ -67,7 +78,7 @@ export type IndiaOverview = {
     enabled: boolean;
     lastError?: string;
     stats: Stats;
-  }[];
+  })[];
   active: IndiaTrade[];
   history: IndiaTrade[];
   totals: Stats;
@@ -77,6 +88,7 @@ const EXIT_LABELS: Record<string, string> = {
   TARGET: 'Target',
   STOP_LOSS: 'Stop loss',
   BREAKEVEN: 'Breakeven',
+  TRAILING_STOP: 'Trailing SL',
   SQUARE_OFF: '3:15 square-off',
   MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off',
