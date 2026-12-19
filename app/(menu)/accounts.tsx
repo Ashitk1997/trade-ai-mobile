@@ -490,19 +490,19 @@ function createStyles(theme: ThemeColors) {
   input: {
     borderWidth: 1,
     borderColor: theme.line,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: theme.text,
-    backgroundColor: '#111614',
+    backgroundColor: theme.bg,
     fontSize: 14,
   },
   pickerWrap: {
     borderWidth: 1,
     borderColor: theme.line,
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: '#111614',
+    backgroundColor: theme.bg,
   },
   picker: { color: theme.text },
   });

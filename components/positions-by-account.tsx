@@ -135,7 +135,7 @@ function createStyles(theme: ThemeColors) {
       borderColor: theme.line,
       borderRadius: 10,
       padding: 12,
-      backgroundColor: '#111614',
+      backgroundColor: theme.bg,
       gap: 8,
     },
     title: { color: theme.text, fontSize: 14, fontWeight: '700' },

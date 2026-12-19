@@ -81,24 +81,24 @@ export function ReentrySlBySymbol({
 
 function createStyles(theme: ThemeColors) {
   return StyleSheet.create({
-    wrap: { gap: 8, marginTop: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.line },
+    wrap: { gap: 8, marginTop: 8, padding: 10, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.line },
     title: { color: theme.text, fontSize: 13 },
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
     symbol: { flex: 1, minWidth: 0 },
     input: {
       borderWidth: 1,
       borderColor: theme.line,
-      borderRadius: 8,
+      borderRadius: 10,
       paddingHorizontal: 12,
       paddingVertical: 10,
       color: theme.text,
-      backgroundColor: '#111614',
+      backgroundColor: theme.bg,
       fontSize: 14,
     },
     points: { width: 88 },
     remove: { paddingVertical: 12, paddingHorizontal: 4 },
     removeText: { color: theme.danger, fontSize: 14, fontWeight: '700' },
-    add: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
+    add: { borderWidth: 1, borderColor: theme.line, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
     addText: { color: theme.mint, fontSize: 12, fontWeight: '700' },
     warn: { color: theme.danger, fontSize: 11, lineHeight: 16 },
     hint: { color: theme.muted, fontSize: 11, lineHeight: 16 },

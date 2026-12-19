@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
-import { Card, Hint, PrimaryButton } from '@/components/ui';
+import { Badge, type BadgeTone } from '@/components/IndiaUi';
+import { Hint, PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { exitLabel, indiaFetch, istTime, rupees, type IndiaOverview, type IndiaStrategy, trailText, type TrailSettings } from '@/lib/india-auto-trade';
@@ -43,8 +44,8 @@ type Backtest = {
 const REFRESH_MS = 3_000;
 const PAGE = 50;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const PERIODS = [{ value: 30, label: '1 month' }, { value: 90, label: '3 months' }, { value: 182, label: '6 months' }, { value: 365, label: '1 year' }];
-const STATUS = { QUEUED: 'Waiting to start', RUNNING: 'Running', DONE: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled' };
+const PERIODS = [{ value: 30, label: '1M' }, { value: 90, label: '3M' }, { value: 182, label: '6M' }, { value: 365, label: '1Y' }];
+const STATUS = { QUEUED: 'Waiting', RUNNING: 'Running', DONE: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled' };
 /** A date in India, `days` before today, as YYYY-MM-DD. */
 const daysAgo = (days: number) => new Date(Date.now() + 19_800_000 - days * 86_400_000).toISOString().slice(0, 10);
 const time = (seconds: number) => istTime(new Date(seconds * 1000).toISOString());
@@ -69,7 +70,6 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   const [detail, setDetail] = useState<Backtest | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [visible, setVisible] = useState(false);
   const [from, setFrom] = useState(() => daysAgo(90));
   const [to, setTo] = useState(() => daysAgo(1));
 
@@ -127,11 +127,10 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   }
 
   async function start() {
-    const started = await act(() => indiaFetch('backtests', token, 'POST', {
+    await act(() => indiaFetch('backtests', token, 'POST', {
       strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail) })),
       underlyings: chosenIndices, lots: Number(lots), from: from.trim(), to: to.trim(),
     }));
-    if (started) setVisible(false);
   }
 
   const valid = chosen.length > 0 && chosenIndices.length > 0 && trailValid(trail)
@@ -139,105 +138,107 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
     && chosen.every((s) => /^\d+(\.\d+)?$/.test(bufferOf(s).trim()))
     && DAY.test(from.trim()) && DAY.test(to.trim());
 
+  const reason = runningId ? 'A backtest is running' : !unit ? 'Connect a broker first' : !valid ? 'Check the fields' : '';
+  const statusTone = (status: Backtest['status']): BadgeTone => (status === 'DONE' ? 'good' : status === 'FAILED' ? 'bad' : 'neutral');
+
   return (
     <>
-      <Hint>
-        Runs one or more strategies on past prices with the same rules as live paper trading. A long period can take several minutes; you
-        can leave this screen. Past results do not promise future profit.
-      </Hint>
+      <Text style={styles.intro}>
+        Test strategies on past prices with the same rules as live paper trading. You can leave this screen while it runs. Past results do
+        not promise future profit.
+      </Text>
       {error ? <Text style={styles.loss} accessibilityLiveRegion="polite">{error}</Text> : null}
-      {!visible ? (
-        <PrimaryButton
-          label={runningId ? 'A backtest is running' : 'New backtest'}
-          disabled={busy || Boolean(runningId) || !unit || !data.planAllowed}
-          onPress={() => setVisible(true)}
-        />
-      ) : (
-        <Card>
-          <Text style={styles.cardTitle}>New backtest</Text>
-          <MultiChips
-            label="Strategies" chosen={strategyIds} onChange={setStrategyIds}
-            options={strategies.map((s) => ({ value: s.id, label: `${s.name}${s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}` }))}
-          />
-          <MultiChips label="Indices" chosen={chosenIndices} onChange={setChosenIndices} options={underlyings.map((u) => ({ value: u, label: u }))} />
-          {chosen.some((s) => !s.timeframes) ? (
-            <Chips label="Timeframe" value={timeframe} onChange={setTimeframe} options={timeframes.map((t) => ({ value: t, label: `${t} min` }))} />
-          ) : null}
-          <Chips
-            label="Period up to yesterday"
-            value={to === daysAgo(1) ? PERIODS.find((p) => from === daysAgo(p.value))?.value ?? 0 : 0}
-            onChange={(days) => { setFrom(daysAgo(days)); setTo(daysAgo(1)); }}
-            options={PERIODS}
-          />
-          <View style={styles.actions}>
-            <Field label="From (YYYY-MM-DD)" value={from} onChange={setFrom} />
-            <Field label="To (at most 1 year)" value={to} onChange={setTo} />
-          </View>
-          <View style={styles.actions}>
-            <Field label={evenLots ? 'Lots (2, 4, 6…)' : 'Lots'} value={lots} onChange={setLots} keyboardType="number-pad" />
-          </View>
-          {chosen.map((s) => (
-            <View key={s.id} style={styles.field}>
-              <View style={styles.actions}>
-                <Field
-                  label={`SL buffer (points): ${s.name}, ${frameOf(s)} min`} value={bufferOf(s)} keyboardType="decimal-pad"
-                  onChange={(value) => setBuffers((current) => ({ ...current, [s.id]: value }))}
-                />
-              </View>
-              {s.expiryDayOnly?.some((u) => chosenIndices.includes(u)) ? (
-                <Text style={styles.muted}>{s.expiryDayOnly.join(', ')}: trades only on expiry day</Text>
-              ) : null}
-            </View>
-          ))}
-          <IndiaTrailFields value={trail} onChange={setTrail} />
-          <View style={styles.actions}>
-            <PrimaryButton fill label="Cancel" variant="ghost" disabled={busy} onPress={() => setVisible(false)} />
-            <PrimaryButton fill label="Run" loading={busy} disabled={busy || !valid} onPress={() => void start()} />
-          </View>
-        </Card>
-      )}
-      {unit === 'POINTS' ? (
-        <Hint>The result is in index points with an estimated P&L for your lots, from calculated option prices. Real old option prices need a broker login with a data plan (at Dhan the paid Data API); this is optional.</Hint>
-      ) : null}
-      {unit === null ? <Hint>Connect a broker to run a backtest.</Hint> : null}
 
-      {rows.map((row) => (
-        <Card key={row._id}>
-          <View style={styles.row}>
-            <Text style={styles.cardTitle}>{name(row)}</Text>
-            {row.summary && (row.unit === 'RUPEES' || oneIndex(row.items)) ? (
-              <Text style={[styles.cardTitle, tone(row.summary.net)]}>{amount(row.summary.net, row.unit)}</Text>
-            ) : null}
-          </View>
-          <Text style={styles.text}>
-            {row.from} to {row.to} · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}
-          </Text>
-          {row.summary ? (
-            <Text style={styles.text}>Trades {row.summary.trades} · win rate {row.summary.winRate}%{row.unit === 'POINTS' ? '' : ' · after charges'}</Text>
-          ) : (
-            <Text style={styles.text}>{STATUS[row.status]}{row.status === 'RUNNING' ? ` ${row.progress}%` : ''}</Text>
-          )}
-          {row.summary?.estimate === undefined ? null : (
-            <Text style={[styles.text, tone(row.summary.estimate)]}>Estimated P&L {rupees(row.summary.estimate)}</Text>
-          )}
-          {row.status === 'FAILED' && row.error ? <Text style={styles.loss}>{row.error}</Text> : null}
-          <View style={styles.actions}>
-            {row.status === 'DONE' ? (
-              <PrimaryButton
-                fill label={detail?._id === row._id ? 'Hide' : 'View'} variant="ghost" disabled={busy}
-                onPress={() => (detail?._id === row._id
-                  ? setDetail(null)
-                  : void act(async () => setDetail(await indiaFetch<Backtest>(`backtests/${row._id}`, token))))}
-              />
-            ) : null}
-            <PrimaryButton
-              fill label={row.active ? 'Cancel' : 'Delete'} variant="ghost" disabled={busy}
-              onPress={() => void act(() => indiaFetch(`backtests/${row._id}`, token, 'DELETE'))}
+      <View style={styles.panel}>
+        <MultiChips
+          label="Strategies" chosen={strategyIds} onChange={setStrategyIds}
+          options={strategies.map((s) => ({ value: s.id, label: `${s.name}${s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}` }))}
+        />
+        <MultiChips label="Indices" chosen={chosenIndices} onChange={setChosenIndices} options={underlyings.map((u) => ({ value: u, label: u }))} />
+        {chosen.some((s) => !s.timeframes) ? (
+          <Chips label="Timeframe" value={timeframe} onChange={setTimeframe} options={timeframes.map((t) => ({ value: t, label: `${t}m` }))} />
+        ) : null}
+        <Chips
+          label="Period (max 1 year)"
+          value={to === daysAgo(1) ? PERIODS.find((p) => from === daysAgo(p.value))?.value ?? 0 : 0}
+          onChange={(days) => { setFrom(daysAgo(days)); setTo(daysAgo(1)); }}
+          options={PERIODS}
+        />
+        <View style={styles.actions}>
+          <Field label="From" value={from} onChange={setFrom} />
+          <Field label="To" value={to} onChange={setTo} />
+        </View>
+        <View style={styles.grid}>
+          <Field label={evenLots ? 'Lots (2, 4, 6…)' : 'Lots'} value={lots} onChange={setLots} keyboardType="number-pad" />
+          {chosen.map((s) => (
+            <Field
+              key={s.id} label={`SL buffer · ${s.name} ${frameOf(s)}m`} value={bufferOf(s)} keyboardType="decimal-pad"
+              onChange={(value) => setBuffers((current) => ({ ...current, [s.id]: value }))}
             />
+          ))}
+        </View>
+        {chosen.filter((s) => s.expiryDayOnly?.some((u) => chosenIndices.includes(u))).map((s) => (
+          <Text key={s.id} style={styles.muted}>{s.name}: {s.expiryDayOnly!.join(', ')} only on expiry day</Text>
+        ))}
+        <IndiaTrailFields value={trail} onChange={setTrail} />
+        {reason ? <Text style={styles.reason}>{reason}</Text> : null}
+        <PrimaryButton label="Run backtest" loading={busy} disabled={busy || Boolean(reason)} onPress={() => void start()} />
+      </View>
+      {unit === 'POINTS' ? (
+        <Text style={styles.intro}>≈ amounts are estimated from calculated option prices. Real old option prices need a broker data plan (optional).</Text>
+      ) : null}
+
+      <Text style={styles.label}>Your backtests{rows.length ? ` · ${rows.length}` : ''}</Text>
+      {rows.length === 0 ? <Text style={styles.muted}>No backtest yet.</Text> : null}
+      {rows.map((row) => {
+        const open = detail?._id === row._id;
+        const showNet = row.summary && (row.unit === 'RUPEES' || oneIndex(row.items));
+        return (
+          <View key={row._id} style={[styles.run, open && styles.runOpen]}>
+            <View style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.cardTitle} numberOfLines={1}>{name(row)}</Text>
+                <Text style={styles.quiet}>{row.from} → {row.to} · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}</Text>
+              </View>
+              <View style={styles.result}>
+                {showNet ? <Text style={[styles.resultMain, tone(row.summary!.net)]}>{amount(row.summary!.net, row.unit)}</Text> : null}
+                {row.summary?.estimate === undefined ? null : (
+                  <Text style={[showNet ? styles.quiet : styles.resultMain, tone(row.summary.estimate)]}>≈ {rupees(row.summary.estimate)}</Text>
+                )}
+              </View>
+            </View>
+            <View style={styles.row}>
+              <View style={styles.inline}>
+                <Badge label={row.status === 'RUNNING' ? `Running ${row.progress}%` : STATUS[row.status]} tone={statusTone(row.status)} />
+                {row.summary ? <Text style={styles.quiet}>{row.summary.trades} trades · {row.summary.winRate}% win</Text> : null}
+              </View>
+              <View style={styles.inline}>
+                {row.status === 'DONE' ? (
+                  <Pressable
+                    accessibilityRole="button" disabled={busy} style={styles.smallBtn}
+                    onPress={() => (open ? setDetail(null) : void act(async () => setDetail(await indiaFetch<Backtest>(`backtests/${row._id}`, token))))}
+                  >
+                    <Text style={styles.smallBtnText}>{open ? 'Hide' : 'View'}</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button" accessibilityLabel={row.active ? 'Cancel backtest' : 'Delete backtest'} disabled={busy}
+                  style={styles.smallBtn}
+                  onPress={() => void act(async () => {
+                    await indiaFetch(`backtests/${row._id}`, token, 'DELETE');
+                    if (open) setDetail(null);
+                  })}
+                >
+                  <Text style={[styles.smallBtnText, styles.loss]}>{row.active ? 'Cancel' : 'Delete'}</Text>
+                </Pressable>
+              </View>
+            </View>
+            {row.status === 'RUNNING' ? <View style={styles.progress}><View style={[styles.progressFill, { width: `${row.progress}%` }]} /></View> : null}
+            {row.status === 'FAILED' && row.error ? <Text style={styles.loss}>{row.error}</Text> : null}
+            {open && detail?.summary ? <RunReport run={detail} token={token} itemName={itemName} /> : null}
           </View>
-          {detail?._id === row._id && detail.summary ? <RunReport run={detail} token={token} itemName={itemName} /> : null}
-        </Card>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -471,6 +472,22 @@ function Chips<T extends string | number>({ label, options, value, onChange }: {
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+    flex: { flex: 1, gap: 2, minWidth: 0 },
+    inline: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+    intro: { color: colors.quiet, fontSize: 11, lineHeight: 16 },
+    panel: { gap: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 10 },
+    reason: { color: colors.quiet, fontSize: 12, textAlign: 'center' },
+    label: { color: colors.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 4 },
+    quiet: { color: colors.quiet, fontSize: 11 },
+    run: { gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel, overflow: 'hidden' },
+    runOpen: { borderColor: colors.accent },
+    result: { alignItems: 'flex-end', gap: 1 },
+    resultMain: { color: colors.text, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    smallBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.line },
+    smallBtnText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+    progress: { height: 3, borderRadius: 2, backgroundColor: colors.line, overflow: 'hidden' },
+    progressFill: { height: 3, backgroundColor: colors.accent },
     cardTitle: { color: colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
     text: { color: colors.text, fontSize: 13, lineHeight: 19, flexShrink: 1 },
     muted: { color: colors.muted, fontSize: 12 },
@@ -482,14 +499,14 @@ function createStyles(colors: ThemeColors) {
     trade: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8, gap: 2 },
     actions: { flexDirection: 'row', gap: 10 },
     field: { gap: 6 },
-    fieldHalf: { flex: 1, gap: 6, justifyContent: 'flex-end' },
+    fieldHalf: { flex: 1, minWidth: '45%', gap: 6, justifyContent: 'flex-end' },
     input: {
       minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 8, paddingHorizontal: 12,
       color: colors.text, backgroundColor: colors.bg, fontSize: 14,
     },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: {
-      minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 20,
+      minHeight: 34, justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderColor: colors.line, borderRadius: 17,
     },
     chipOn: { backgroundColor: colors.accentDim, borderColor: colors.accent },
     chipText: { color: colors.muted, fontSize: 13 },

@@ -6,7 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import '@/lib/background-notification-task';
 
@@ -16,6 +16,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { AppLanguageProvider } from '@/context/AppLanguageContext';
 import { NotificationUnreadProvider } from '@/context/NotificationUnreadContext';
 import { PushNotificationBootstrap } from '@/components/PushNotificationBootstrap';
+import { RiskTicker } from '@/components/RiskTicker';
 import { AppThemeProvider, useAppTheme } from '@/context/AppThemeContext';
 import { withLegacyThemeKeys } from '@/constants/theme';
 
@@ -53,6 +54,9 @@ const tradeTheme = {
 
 function ThemedNavigator() {
   const { colors, appearance } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  /** The risk strip takes the status-bar space, so the screens below must not add it again. */
+  const belowTicker = { ...insets, top: 0 };
   const navigationTheme = {
     ...tradeTheme,
     colors: {
@@ -70,12 +74,15 @@ function ThemedNavigator() {
       <View style={[styles.root, { backgroundColor: colors.bg }]}>
         <AuthGate />
         <StatusBar style={appearance === 'light' ? 'dark' : 'light'} />
-        <Stack>
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="(menu)" options={{ headerShown: false }} />
-          <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Info' }} />
-        </Stack>
+        <RiskTicker topInset={insets.top} />
+        <SafeAreaInsetsContext.Provider value={belowTicker}>
+          <Stack>
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="(menu)" options={{ headerShown: false }} />
+            <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Info' }} />
+          </Stack>
+        </SafeAreaInsetsContext.Provider>
       </View>
     </ThemeProvider>
   );

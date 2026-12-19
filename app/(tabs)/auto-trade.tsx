@@ -741,9 +741,9 @@ function createStyles(theme: ThemeColors) {
   pickerWrap: {
     borderWidth: 1,
     borderColor: theme.line,
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: '#111614',
+    backgroundColor: theme.bg,
   },
   picker: { color: theme.text },
   modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
@@ -771,12 +771,12 @@ function createStyles(theme: ThemeColors) {
   input: {
     borderWidth: 1,
     borderColor: theme.line,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: theme.text,
     fontSize: 14,
-    backgroundColor: '#111614',
+    backgroundColor: theme.bg,
     marginTop: 4,
   },
   });

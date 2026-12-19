@@ -41,6 +41,7 @@ export default function MenuLayout() {
       <Stack.Screen name="economic-news" options={{ title: 'Economic news' }} />
       <Stack.Screen name="fusion-agent" options={{ title: 'Fusion AI Agent' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="india-strategies" options={{ title: 'India Index Strategies' }} />
       <Stack.Screen name="india-auto-trade" options={{ title: 'India auto trade' }} />
       <Stack.Screen name="owner" options={{ title: 'Owner dashboard' }} />
       <Stack.Screen name="owner-customers" options={{ title: 'Customers' }} />
@@ -53,6 +54,6 @@ export default function MenuLayout() {
 }
 
 const styles = StyleSheet.create({
-  headerTitle: { fontSize: 16, fontWeight: '700' },
+  headerTitle: { fontSize: 17, fontWeight: '800' },
   backBtn: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
 });

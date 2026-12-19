@@ -129,10 +129,10 @@ export default function StrategiesScreen() {
         </Card>
       </Pressable>
 
-      <Pressable onPress={() => router.push('/(menu)/india-candlestick-strategies')}>
+      <Pressable onPress={() => router.push('/(menu)/india-strategies')}>
         <Card>
-          <Text style={styles.acc}>India candlestick (NSE)</Text>
-          <Text style={styles.meta}>Same patterns on Nifty/Bank Nifty — Upstox data, Telegram only</Text>
+          <Text style={styles.acc}>India Index Strategies</Text>
+          <Text style={styles.meta}>All NIFTY, BANKNIFTY and SENSEX strategies — Telegram alerts for setup, entry, TP1 and exit</Text>
         </Card>
       </Pressable>
 

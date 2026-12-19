@@ -16,6 +16,10 @@ import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
+/** `#rrggbb` with opacity; anything else is returned as it is. */
+const tint = (color: string, amount: number) => (/^#[0-9a-f]{6}$/i.test(color)
+  ? color + Math.round(Math.min(1, Math.max(0, amount)) * 255).toString(16).padStart(2, '0') : color);
+
 function useUiStyles() {
   return useThemedStyles(createStyles);
 }
@@ -79,7 +83,7 @@ export function Screen({
 export function Eyebrow({ children }: { children: string }) {
   const styles = useUiStyles();
   const { colors } = useAppTheme();
-  return <Text style={[styles.eyebrow, { color: colors.quiet }]}>{children}</Text>;
+  return <Text style={[styles.eyebrow, { color: colors.accent }]}>{children}</Text>;
 }
 
 export function Title({ children }: { children: string }) {
@@ -97,7 +101,11 @@ export function Hint({ children }: { children: React.ReactNode }) {
 export function Card({ children }: { children: React.ReactNode }) {
   const styles = useUiStyles();
   const { colors } = useAppTheme();
-  return <View style={[styles.card, { backgroundColor: colors.panel, borderColor: colors.line }]}>{children}</View>;
+  return (
+    <View style={[styles.card, { backgroundColor: colors.panel, borderColor: colors.line, borderTopColor: tint(colors.text, 0.12) }]}>
+      {children}
+    </View>
+  );
 }
 
 export function PrimaryButton({
@@ -125,17 +133,20 @@ export function PrimaryButton({
       style={({ pressed }) => [
         styles.button,
         fill && styles.buttonFill,
-        variant === 'mint' && [styles.buttonMint, { backgroundColor: colors.accentDim, borderColor: colors.accent }],
-        variant === 'danger' && [styles.buttonDanger, { borderColor: colors.danger }],
-        variant === 'ghost' && [styles.buttonGhost, { borderColor: colors.line }],
+        variant === 'mint' && [styles.buttonMint, { backgroundColor: colors.accent, borderColor: colors.accent, shadowColor: colors.accent }],
+        variant === 'danger' && [styles.buttonDanger, { backgroundColor: tint(colors.danger, 0.12), borderColor: tint(colors.danger, 0.55) }],
+        variant === 'ghost' && [styles.buttonGhost, { backgroundColor: tint(colors.text, 0.04), borderColor: colors.line }],
         (disabled || loading) && styles.buttonDisabled,
-        pressed && !disabled && { opacity: 0.85 },
+        pressed && !disabled && { opacity: 0.85, transform: [{ scale: 0.985 }] },
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={variant === 'mint' ? colors.bg : colors.accent} />
       ) : (
-        <Text style={[styles.buttonText, { color: colors.text }]} numberOfLines={1}>
+        <Text
+          style={[styles.buttonText, { color: variant === 'mint' ? colors.bg : variant === 'danger' ? colors.danger : colors.text }]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       )}
@@ -147,7 +158,12 @@ export function StatusPill({ on, label }: { on: boolean; label?: string }) {
   const styles = useUiStyles();
   const { colors } = useAppTheme();
   return (
-    <View style={[styles.pill, on ? styles.pillOn : styles.pillOff, { backgroundColor: on ? colors.accentDim : colors.bg, borderColor: colors.line }]}>
+    <View
+      style={[styles.pill, on ? styles.pillOn : styles.pillOff, {
+        backgroundColor: on ? tint(colors.accent, 0.12) : colors.bg, borderColor: on ? tint(colors.accent, 0.45) : colors.line,
+      }]}
+    >
+      <View style={[styles.pillDot, { backgroundColor: on ? colors.accent : colors.quiet }]} />
       <Text style={[styles.pillText, { color: on ? colors.accent : colors.muted }]}>{label ?? (on ? 'Running' : 'Stopped')}</Text>
     </View>
   );
@@ -167,29 +183,41 @@ function createStyles(theme: ThemeColors) {
     },
     refreshLabel: { color: theme.mint, fontSize: 12, fontWeight: '600' },
     eyebrow: {
-      color: theme.quiet,
+      color: theme.accent,
       fontSize: 10,
-      letterSpacing: 1.2,
+      fontWeight: '800',
+      letterSpacing: 1.4,
       textTransform: 'uppercase',
     },
-    title: { color: theme.text, fontSize: 22, fontWeight: '700', marginTop: 4 },
-    hint: { color: theme.muted, fontSize: 13, lineHeight: 20 },
+    title: { color: theme.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5, marginTop: 2 },
+    hint: { color: theme.muted, fontSize: 13, lineHeight: 19 },
     card: {
       backgroundColor: theme.panel,
       borderColor: theme.line,
       borderWidth: 1,
-      borderRadius: 10,
-      padding: 14,
-      gap: 10,
+      borderRadius: 16,
+      padding: 16,
+      gap: 12,
+      shadowColor: '#000',
+      shadowOpacity: 0.18,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 2,
     },
     button: { ...buttonLayout.primary },
     buttonFill: { flex: 1, minWidth: 0 },
-    buttonMint: { backgroundColor: theme.mintDim, borderWidth: 1, borderColor: theme.mint },
+    buttonMint: {
+      backgroundColor: theme.accent, borderWidth: 1, borderColor: theme.accent,
+      shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3,
+    },
     buttonDanger: { backgroundColor: '#3a2522', borderWidth: 1, borderColor: '#8a4a42' },
     buttonGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.line },
     buttonDisabled: { opacity: 0.45 },
-    buttonText: buttonLabelText('primary', theme.text),
+    buttonText: { ...buttonLabelText('primary', theme.text), fontWeight: '700', letterSpacing: 0.2 },
+    pillDot: { width: 6, height: 6, borderRadius: 3 },
     pill: {
+      flexDirection: 'row',
+      gap: 6,
       alignSelf: 'flex-start',
       paddingHorizontal: 12,
       paddingVertical: 6,

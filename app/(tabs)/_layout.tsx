@@ -1,4 +1,4 @@
-import { router, Tabs } from 'expo-router';
+import { router, Tabs, usePathname } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,14 +30,19 @@ type MenuRoute =
   | '/(menu)/candlestick-strategies'
   | '/(menu)/candlestick-strategy'
   | '/(menu)/candlestick-strategies-combined'
-  | '/(menu)/india-candlestick-strategies'
-  | '/(menu)/india-candlestick-strategy'
+  | '/(menu)/india-strategies'
   | '/(menu)/india-auto-trade'
   | '/(menu)/owner'
   | '/(menu)/owner-customers'
   | '/(menu)/owner-plans'
   | '/(menu)/owner-payments'
   | '/(menu)/owner-mrpc';
+
+/** `#rrggbb` with opacity; anything else becomes transparent. */
+const tint = (color: string, amount: number) => (/^#[0-9a-f]{6}$/i.test(color)
+  ? color + Math.round(Math.min(1, Math.max(0, amount)) * 255).toString(16).padStart(2, '0') : 'transparent');
+/** The address a link opens, without the route group: /dashboard, /accounts… */
+const linkPath = (link: DrawerLink) => (link.target.kind === 'tab' ? `/${link.target.screen}` : link.target.route.replace('/(menu)', ''));
 
 type DrawerLink = {
   label: string;
@@ -129,10 +134,10 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         subtitle: '6 pattern engines',
       },
       {
-        label: 'India candlestick',
-        target: { kind: 'menu', route: '/(menu)/india-candlestick-strategies' },
-        icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
-        subtitle: 'NSE · Upstox · alerts',
+        label: 'India Index Strategies',
+        target: { kind: 'menu', route: '/(menu)/india-strategies' },
+        icon: { ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' },
+        subtitle: 'All strategies · Telegram alerts',
       },
       {
         label: 'India auto trade',
@@ -254,6 +259,8 @@ export default function TabLayout() {
   const { colors } = useAppTheme();
   const access = usePlanAccess();
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
+  const pathname = usePathname();
+  const initial = (user?.email ?? '?').trim().charAt(0).toUpperCase() || '?';
   const sections = user?.role === 'super_admin' ? [ownerSection, ...drawerSections] : drawerSections;
   /** Tab press guard: a tab outside the plan opens the Plan screen instead (the API enforces too). */
   const lockedTab = (screen: TabScreenName) => {
@@ -311,6 +318,7 @@ export default function TabLayout() {
             {
               backgroundColor: colors.panel,
               borderTopColor: colors.line,
+              borderTopWidth: StyleSheet.hairlineWidth,
               height: TAB_BAR_CONTENT_HEIGHT + TAB_BAR_PADDING_TOP + TAB_BAR_PADDING_BOTTOM + safeBottom,
               paddingTop: TAB_BAR_PADDING_TOP,
               paddingBottom: TAB_BAR_PADDING_BOTTOM + safeBottom,
@@ -319,6 +327,7 @@ export default function TabLayout() {
           tabBarLabelStyle: styles.tabLabel,
           tabBarItemStyle: styles.tabItem,
           headerStyle: [styles.header, { backgroundColor: colors.bg }],
+          headerShadowVisible: false,
           headerTintColor: colors.text,
           headerTitleStyle: [styles.headerTitle, { color: colors.text }],
           headerLeft: () => (
@@ -397,11 +406,23 @@ export default function TabLayout() {
           </Animated.View>
           <Animated.View style={[styles.drawer, { transform: [{ translateX: slide }], backgroundColor: colors.panel, borderRightColor: colors.line }]}>
             <View style={[styles.drawerHead, { borderBottomColor: colors.line }]}>
+              <View pointerEvents="none" style={[styles.drawerGlow, { backgroundColor: tint(colors.accent, 0.12) }]} />
               <Text style={[styles.brand, { color: colors.accent }]}>TRADE NEXUS AI</Text>
-              <Text style={[styles.userEmail, { color: colors.text }]} numberOfLines={1}>
-                {user?.email ?? 'Signed in user'}
-              </Text>
-              <Text style={[styles.userRole, { color: colors.muted }]}>{user?.role?.replace('_', ' ') ?? ''}</Text>
+              <View style={styles.userRow}>
+                <View style={[styles.avatar, { backgroundColor: tint(colors.accent, 0.16), borderColor: tint(colors.accent, 0.5) }]}>
+                  <Text style={[styles.avatarText, { color: colors.accent }]}>{initial}</Text>
+                </View>
+                <View style={styles.userText}>
+                  <Text style={[styles.userEmail, { color: colors.text }]} numberOfLines={1}>
+                    {user?.email ?? 'Signed in user'}
+                  </Text>
+                  {user?.role ? (
+                    <View style={[styles.roleBadge, { backgroundColor: tint(colors.accent, 0.12) }]}>
+                      <Text style={[styles.userRole, { color: colors.accent }]}>{user.role.replace('_', ' ')}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
             </View>
             <ScrollView
               style={styles.drawerScroll}
@@ -415,15 +436,24 @@ export default function TabLayout() {
                   {section.links.filter((item) => !item.india || isAdmin || access.indiaOpen).map((item) => {
                     const feature = linkFeature(item);
                     const locked = item.india ? access.indiaLocked : Boolean(feature && !access.allows(feature));
+                    const current = pathname === linkPath(item);
                     return (
                     <Pressable
                       key={item.label}
-                      style={({ pressed }) => [styles.drawerItem, pressed && { backgroundColor: colors.accentDim }]}
+                      accessibilityState={{ selected: current }}
+                      style={({ pressed }) => [
+                        styles.drawerItem,
+                        current && { backgroundColor: tint(colors.accent, 0.1) },
+                        pressed && { backgroundColor: colors.accentDim },
+                      ]}
                       onPress={() => openDrawerLink(item)}
                     >
-                      <SymbolView name={item.icon} tintColor={colors.muted} size={20} />
+                      {current ? <View style={[styles.drawerActiveBar, { backgroundColor: colors.accent }]} /> : null}
+                      <View style={[styles.drawerIcon, { backgroundColor: current ? tint(colors.accent, 0.18) : tint(colors.text, 0.05) }]}>
+                        <SymbolView name={item.icon} tintColor={current ? colors.accent : colors.muted} size={18} />
+                      </View>
                       <View style={styles.drawerItemText}>
-                        <Text style={[styles.drawerLabel, { color: locked ? colors.muted : colors.text }]}>{item.label}</Text>
+                        <Text style={[styles.drawerLabel, { color: locked ? colors.muted : current ? colors.accent : colors.text }]}>{item.label}</Text>
                         {locked ? (
                           <Text style={[styles.drawerSub, { color: colors.muted }]}>{item.india ? 'Not in your plan' : 'Not in your plan · tap to upgrade'}</Text>
                         ) : item.subtitle ? (
@@ -445,7 +475,7 @@ export default function TabLayout() {
                 styles.drawerSignOut,
                 {
                   borderTopColor: colors.line,
-                  backgroundColor: pressed ? '#2a1818' : colors.panel,
+                  backgroundColor: pressed ? tint(colors.danger, 0.18) : tint(colors.danger, 0.06),
                   paddingBottom: 10 + safeBottom,
                 },
               ]}
@@ -454,8 +484,8 @@ export default function TabLayout() {
                 setTimeout(() => void signOut(), 240);
               }}
             >
-              <SymbolView name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }} tintColor="#f0a8a8" size={20} />
-              <Text style={styles.drawerSignOutLabel}>Sign out</Text>
+              <SymbolView name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }} tintColor={colors.danger} size={20} />
+              <Text style={[styles.drawerSignOutLabel, { color: colors.danger }]}>Sign out</Text>
             </Pressable>
           </Animated.View>
         </View>
@@ -466,7 +496,7 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  tabBar: {},
+  tabBar: { elevation: 12, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: -4 } },
   tabItem: { paddingVertical: 2 },
   tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
   tabIconSlot: { width: 58, height: 34, alignItems: 'center', justifyContent: 'center' },
@@ -475,7 +505,7 @@ const styles = StyleSheet.create({
   tabIconLocked: { opacity: 0.45 },
   tabLock: { position: 'absolute', right: 10, top: 0 },
   header: {},
-  headerTitle: { fontSize: 16, fontWeight: '700' },
+  headerTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   menuButton: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   drawerLayer: { flex: 1, flexDirection: 'row' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.62)' },
@@ -501,14 +531,22 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     borderTopWidth: 1,
   },
-  drawerSignOutLabel: { color: '#f0a8a8', fontSize: 14, fontWeight: '700' },
-  drawerHead: { borderBottomWidth: 1, paddingBottom: 18, marginBottom: 10, gap: 7 },
-  brand: { fontSize: 13, fontWeight: '800' },
-  userEmail: { fontSize: 13, fontWeight: '600' },
-  userRole: { fontSize: 11, textTransform: 'capitalize' },
+  drawerSignOutLabel: { fontSize: 14, fontWeight: '700' },
+  drawerHead: { borderBottomWidth: 1, paddingBottom: 18, marginBottom: 10, gap: 14 },
+  drawerGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, top: -150, right: -90 },
+  brand: { fontSize: 11, fontWeight: '800', letterSpacing: 1.6 },
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 19, fontWeight: '800' },
+  userText: { flex: 1, minWidth: 0, gap: 5 },
+  roleBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99 },
+  userEmail: { fontSize: 14, fontWeight: '700' },
+  userRole: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
   drawerSection: { marginBottom: 8 },
-  drawerSectionTitle: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginLeft: 10, marginBottom: 4 },
-  drawerItem: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 10, borderRadius: 8 },
+  drawerSectionTitle: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', marginLeft: 10, marginBottom: 4 },
+  drawerItem: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, borderRadius: 12, marginVertical: 1 },
+  drawerIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  drawerActiveBar: { position: 'absolute', left: -15, top: 10, bottom: 10, width: 3, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
   drawerItemText: { flex: 1, gap: 1 },
   drawerLabel: { fontSize: 14, fontWeight: '600' },
   drawerSub: { fontSize: 10 },

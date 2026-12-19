@@ -75,6 +75,7 @@ export default function LoginScreen() {
       {/* Soft background glows */}
       <View pointerEvents="none" style={[styles.glow, styles.glowTop, { backgroundColor: colors.accent }]} />
       <View pointerEvents="none" style={[styles.glow, styles.glowBottom, { backgroundColor: colors.accent }]} />
+      <View pointerEvents="none" style={[styles.glowSmall, { backgroundColor: colors.accent }]} />
 
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
@@ -89,6 +90,7 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.card}>
+          <View pointerEvents="none" style={[styles.cardStripe, { backgroundColor: colors.accent }]} />
           <View style={styles.tabs} accessibilityRole="tablist">
             {(['login', 'register'] as const).map((m) => (
               <Pressable
@@ -203,13 +205,22 @@ export default function LoginScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.button,
-              { backgroundColor: colors.accent },
+              { backgroundColor: colors.accent, shadowColor: colors.accent },
               !canSubmit && styles.buttonDisabled,
               pressed && canSubmit && styles.buttonPressed,
             ]}
           >
             {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={[styles.buttonText, { color: colors.bg }]}>{isRegister ? 'Create account' : 'Sign in'}</Text>}
           </Pressable>
+        </View>
+
+        <View style={styles.trust}>
+          {['Encrypted login', 'MT4 · MT5', 'India options'].map((item) => (
+            <View key={item} style={styles.trustItem}>
+              <View style={[styles.trustDot, { backgroundColor: colors.accent }]} />
+              <Text style={styles.trustText}>{item}</Text>
+            </View>
+          ))}
         </View>
 
         <Pressable onPress={() => switchMode(isRegister ? 'login' : 'register')} hitSlop={8} style={styles.switchLink}>
@@ -244,6 +255,12 @@ function createStyles(theme: ThemeColors) {
     glow: { position: 'absolute', width: 360, height: 360, borderRadius: 180, opacity: 0.09 },
     glowTop: { top: -170, right: -120 },
     glowBottom: { bottom: -200, left: -150 },
+    glowSmall: { position: 'absolute', width: 140, height: 140, borderRadius: 70, opacity: 0.06, top: '38%', left: -60 },
+    cardStripe: { position: 'absolute', top: 0, left: 40, right: 40, height: 2, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, opacity: 0.8 },
+    trust: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14, marginTop: 18 },
+    trustItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    trustDot: { width: 5, height: 5, borderRadius: 3 },
+    trustText: { color: theme.muted, fontSize: 11, fontWeight: '600' },
     scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22 },
     brand: { alignItems: 'center', marginBottom: 26 },
     logoRing: {
@@ -263,15 +280,16 @@ function createStyles(theme: ThemeColors) {
       elevation: 8,
     },
     logo: { width: 60, height: 60, borderRadius: 14 },
-    brandName: { color: theme.text, fontSize: 24, fontWeight: '800', letterSpacing: 0.3 },
+    brandName: { color: theme.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.3 },
     tagline: { color: theme.accent, fontSize: 12, fontWeight: '600', letterSpacing: 1.2, marginTop: 4 },
     card: {
       width: '100%',
       maxWidth: 420,
       backgroundColor: theme.panel,
-      borderRadius: 18,
+      borderRadius: 22,
       borderWidth: 1,
       borderColor: theme.line,
+      overflow: 'hidden',
       padding: 22,
       gap: 14,
       shadowColor: '#000',
@@ -280,7 +298,7 @@ function createStyles(theme: ThemeColors) {
       shadowOffset: { width: 0, height: 10 },
       elevation: 6,
     },
-    title: { color: theme.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
+    title: { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3, textAlign: 'center', marginTop: 4 },
     subtitle: { color: theme.muted, fontSize: 13, textAlign: 'center', marginTop: -8, marginBottom: 4, lineHeight: 18 },
     field: { gap: 6 },
     label: { color: theme.muted, fontSize: 12, fontWeight: '600' },
@@ -298,12 +316,15 @@ function createStyles(theme: ThemeColors) {
     passwordWrap: { flexDirection: 'row', alignItems: 'center', paddingVertical: 0 },
     passwordInput: { flex: 1, color: theme.text, fontSize: 15, paddingVertical: 12 },
     toggle: { color: theme.accent, fontSize: 13, fontWeight: '600', paddingLeft: 10 },
-    errorBox: { borderWidth: 1, borderColor: theme.danger, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    errorBox: { borderWidth: 1, borderColor: theme.danger, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.bg },
     errorText: { color: theme.danger, fontSize: 12, lineHeight: 17 },
-    button: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+    button: {
+      borderRadius: 14, paddingVertical: 15, alignItems: 'center', justifyContent: 'center', marginTop: 4,
+      shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5,
+    },
     buttonDisabled: { opacity: 0.45 },
     buttonPressed: { opacity: 0.85 },
-    buttonText: { fontSize: 16, fontWeight: '700' },
+    buttonText: { fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
     tabs: { flexDirection: 'row', backgroundColor: theme.bg, borderRadius: 12, borderWidth: 1, borderColor: theme.line, padding: 3 },
     tab: { flex: 1, borderRadius: 9, paddingVertical: 9, alignItems: 'center' },
     tabText: { color: theme.muted, fontSize: 13, fontWeight: '700' },
