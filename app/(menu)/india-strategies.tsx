@@ -26,7 +26,7 @@ type Tab = 'alerts' | 'strategies' | 'recent';
 type TelegramChat = { chatId: string; title: string };
 const OTHER = '__other__';
 type Act = (path: string, method: string, body?: unknown, done?: string) => Promise<boolean>;
-type AddMany = (rows: Combo[], chat: string, trade: boolean) => Promise<void>;
+type AddMany = (rows: Combo[], chat: string, trade: boolean, sendFree: boolean) => Promise<void>;
 
 const sideLabel = (side: string) => (side === 'BUY' ? 'CE' : side === 'SELL' ? 'PE' : 'CE / PE');
 const SAMPLE_DONE = 'Sample messages sent. Check Telegram (they arrive about one a second).';
@@ -102,14 +102,14 @@ export default function IndiaStrategiesScreen() {
    * One alert per ticked index, and with `trade` the same strategy in India auto trade (paper, switched off until the
    * user starts it). Shows what was added and why anything was not.
    */
-  const addMany: AddMany = async (rows, chat, trade) => {
+  const addMany: AddMany = async (rows, chat, trade, sendFree) => {
     if (!token) return;
     setBusy(true);
     setActionError('');
     setNotice('');
     try {
       const alerts = await addForEach(
-        rows, (row) => alertsFetch('settings', token, 'POST', { ...rowBody(row), ...(chat ? { telegramChatId: chat } : {}) }), 'Alerts',
+        rows, (row) => alertsFetch('settings', token, 'POST', { ...rowBody(row), sendFree, ...(chat ? { telegramChatId: chat } : {}) }), 'Alerts',
       );
       const trades = trade
         ? await addForEach(rows, (row) => indiaFetch('deployments', token, 'POST', rowBody(row)), 'Auto trade')
@@ -258,7 +258,11 @@ function BarStat({ label, value }: { label: string; value: string }) {
 
 function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy: boolean; act: Act; groups: TelegramChat[] | null }) {
   const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   const [chat, setChat] = useState(data.channel.telegramChatId);
+  const [freeChat, setFreeChat] = useState(data.channel.freeChatId ?? '');
+  const [link, setLink] = useState(data.channel.premiumLink ?? '');
+  const save = () => act('channel', 'PUT', { telegramChatId: chat.trim(), freeChatId: freeChat.trim(), premiumLink: link.trim() }, 'Telegram groups saved.');
   return (
     <Card>
       <Text style={styles.cardTitle}>Telegram</Text>
@@ -270,8 +274,17 @@ function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy:
           ? 'No groups found. Connect Telegram and tap Sync groups under Telegram signals, or enter a chat ID.'
           : 'The bot must be a member of the group. Each alert can use another group.'}
       </Text>
+      <Text style={styles.muted}>Free group (entry only)</Text>
+      <ChatPicker value={freeChat} onChange={setFreeChat} groups={groups ?? []} emptyLabel="No free group" label="Free Telegram group" />
+      <Text style={styles.quiet}>Gets only the entry, without SL or targets, once the premium is ₹5 above it. Then “₹125 ++” replies every ₹5 until the target.</Text>
+      <Text style={styles.muted}>Premium group link</Text>
+      <TextInput
+        style={styles.input} value={link} onChangeText={setLink} placeholder="https://t.me/+…" placeholderTextColor={colors.quiet}
+        autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={200} accessibilityLabel="Premium group join link"
+      />
+      <Text style={styles.quiet}>Shown in the free group as “Join premium”.</Text>
       <View style={styles.actions}>
-        <PrimaryButton fill label="Save" disabled={busy} onPress={() => void act('channel', 'PUT', { telegramChatId: chat.trim() }, 'Default chat saved.')} />
+        <PrimaryButton fill label="Save" disabled={busy} onPress={() => void save()} />
         <PrimaryButton
           fill label="Send test" variant="ghost" disabled={busy || !chat.trim() || !data.telegramConfigured}
           onPress={() => void act('test', 'POST', { telegramChatId: chat.trim() }, 'Test message sent. Check Telegram.')}
@@ -337,6 +350,18 @@ function AlertRow({ row, data, busy, act, groups }: {
       <Pressable accessibilityRole="button" onPress={() => setEditChat(!editChat)}>
         <Text style={styles.link}>{row.telegramChatId ? chatName(row.telegramChatId) : 'Default group'} · change</Text>
       </Pressable>
+      {data.channel.freeChatId ? (
+        <View style={styles.row}>
+          <Text style={styles.muted}>Entries to the free group</Text>
+          <Switch
+            accessibilityLabel={`Send entries of ${row.strategyName} to the free group`}
+            value={row.sendFree !== false} disabled={busy}
+            onValueChange={(sendFree) => void act(`settings/${row.id}`, 'PATCH', { sendFree })}
+            trackColor={{ true: colors.accentDim, false: colors.line }}
+            thumbColor={row.sendFree !== false ? colors.accent : colors.muted}
+          />
+        </View>
+      ) : null}
       {editChat ? (
         <View style={styles.field}>
           <ChatPicker value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for this alert" />
@@ -362,6 +387,7 @@ function AddAlert({ data, busy, addMany, initial, groups }: {
   const [picks, setPicks] = useState(() => initialPicks(underlyings));
   const [chat, setChat] = useState('');
   const [trade, setTrade] = useState(false);
+  const [sendFree, setSendFree] = useState(true);
 
   return (
     <Card>
@@ -371,6 +397,18 @@ function AddAlert({ data, busy, addMany, initial, groups }: {
         <Text style={styles.muted}>Telegram group</Text>
         <ChatPicker value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for this alert" />
       </View>
+      {data.channel.freeChatId ? (
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Text style={styles.text}>Also send entries to the free group</Text>
+            <Text style={styles.quiet}>Entry only, without SL or targets, once the premium is ₹5 above it; then “₹125 ++” every ₹5 until the target.</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Also send entries to the free group" value={sendFree} onValueChange={setSendFree}
+            trackColor={{ true: colors.accentDim, false: colors.line }} thumbColor={sendFree ? colors.accent : colors.muted}
+          />
+        </View>
+      ) : null}
       <View style={styles.row}>
         <View style={styles.flex}>
           <Text style={styles.text}>Also add to India auto trade</Text>
@@ -384,7 +422,7 @@ function AddAlert({ data, busy, addMany, initial, groups }: {
       <PrimaryButton
         label={trade ? 'Add alerts + auto trade' : 'Add alerts'}
         disabled={busy || !data.planAllowed || !picksValid(picked, underlyings, picks)}
-        onPress={() => void addMany(combos(strategies, picked, underlyings, picks), chat.trim(), trade)}
+        onPress={() => void addMany(combos(strategies, picked, underlyings, picks), chat.trim(), trade, sendFree)}
       />
       {!data.planAllowed ? <Text style={styles.quiet}>Needs a plan with India strategy alerts.</Text> : null}
     </Card>

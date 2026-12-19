@@ -12,7 +12,7 @@ export type AlertStrategy = {
 };
 export type AlertSetting = {
   id: string; strategyId: string; strategyName: string; underlying: string; timeframe: number;
-  slBufferPoints: number; lots?: number; enabled: boolean; telegramChatId: string; lastError: string;
+  slBufferPoints: number; lots?: number; enabled: boolean; sendFree?: boolean; telegramChatId: string; lastError: string;
   stats: { closed: number; wins: number; points: number };
 };
 export type AlertSignal = {
@@ -24,7 +24,7 @@ export type AlertSignal = {
 };
 export type AlertsOverview = {
   planAllowed: boolean; upstoxConfigured: boolean; telegramConfigured: boolean;
-  channel: { telegramChatId: string; reportDay?: string; reportError?: string };
+  channel: { telegramChatId: string; reportDay?: string; reportError?: string; freeChatId?: string; premiumLink?: string };
   options: { strategies: AlertStrategy[]; underlyings: string[] };
   settings: AlertSetting[];
   signals: AlertSignal[];
