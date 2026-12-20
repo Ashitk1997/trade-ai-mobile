@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from './secure-storage';
 
 /** GST helpers for checkout and invoices. The API decides the amounts; this only collects the buyer's details. */
 

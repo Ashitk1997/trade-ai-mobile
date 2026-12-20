@@ -1,4 +1,3 @@
-import { Picker } from '@react-native-picker/picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -6,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View
 import { IndiaDailyReport } from '@/components/IndiaDailyReport';
 import { IndiaIndexPicker, IndiaStrategyPicker } from '@/components/IndiaIndexPicker';
 import { alpha, Badge, EmptyBox, SectionTitle } from '@/components/IndiaUi';
+import { ChatPicker, type TelegramChat } from '@/components/TelegramChatPicker';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
@@ -23,8 +23,6 @@ import {
 const REFRESH_MS = 10_000;
 const INDEX_COLORS: Record<string, string> = { NIFTY: '#7fb4ff', BANKNIFTY: '#c49bff', SENSEX: '#ffb36b' };
 type Tab = 'alerts' | 'strategies' | 'recent';
-type TelegramChat = { chatId: string; title: string };
-const OTHER = '__other__';
 type Act = (path: string, method: string, body?: unknown, done?: string) => Promise<boolean>;
 type AddMany = (rows: Combo[], chat: string, trade: boolean, sendFree: boolean) => Promise<void>;
 
@@ -46,7 +44,7 @@ export default function IndiaStrategiesScreen() {
   const [picked, setPicked] = useState('');
   const [groups, setGroups] = useState<TelegramChat[] | null>(null);
 
-  // The user's Telegram groups, synced under Telegram signals. Without a connected Telegram the list is empty.
+  // The user's Telegram groups, synced under Telegram auto trade. Without a connected Telegram the list is empty.
   useEffect(() => {
     if (!token) return;
     apiFetch<TelegramChat[]>('/telegram-group-signals/groups', { token, skipLoader: true })
@@ -271,7 +269,7 @@ function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy:
       <ChatPicker value={chat} onChange={setChat} groups={groups ?? []} emptyLabel="Select a group…" label="Default Telegram group" />
       <Text style={styles.quiet}>
         {groups && groups.length === 0
-          ? 'No groups found. Connect Telegram and tap Sync groups under Telegram signals, or enter a chat ID.'
+          ? 'No groups found. Connect Telegram and tap Sync groups under Telegram auto trade, or enter a chat ID.'
           : 'The bot must be a member of the group. Each alert can use another group.'}
       </Text>
       <Text style={styles.muted}>Free group (entry only)</Text>
@@ -461,44 +459,6 @@ function StrategyCard({ strategy, count, onAdd, onSample, sampleBlocked }: {
           </Pressable>
         </View>
       </View>
-    </View>
-  );
-}
-
-/** One of the user's Telegram groups, `emptyLabel` for none, or a typed chat ID. A saved ID not in the list stays. */
-function ChatPicker({ value, onChange, groups, emptyLabel, label }: {
-  value: string; onChange: (value: string) => void; groups: TelegramChat[]; emptyLabel: string; label: string;
-}) {
-  const styles = useThemedStyles(createStyles);
-  const { colors } = useAppTheme();
-  const [typing, setTyping] = useState(false);
-  const known = !value || groups.some((g) => g.chatId === value);
-  return (
-    <View style={styles.field}>
-      <View style={styles.pickerWrap}>
-        <Picker
-          accessibilityLabel={label}
-          selectedValue={typing ? OTHER : value}
-          onValueChange={(next) => {
-            const v = String(next);
-            setTyping(v === OTHER);
-            if (v !== OTHER) onChange(v);
-          }}
-          dropdownIconColor={colors.accent}
-          style={{ color: colors.text }}
-        >
-          <Picker.Item label={emptyLabel} value="" />
-          {groups.map((g) => <Picker.Item key={g.chatId} label={g.title} value={g.chatId} />)}
-          {known ? null : <Picker.Item label={`Chat ${value}`} value={value} />}
-          <Picker.Item label="Enter a chat ID…" value={OTHER} />
-        </Picker>
-      </View>
-      {typing ? (
-        <TextInput
-          accessibilityLabel={`${label}: chat ID`} style={styles.input} value={value} onChangeText={onChange}
-          placeholder="-1001234567890 or @channel" placeholderTextColor={colors.quiet} autoCapitalize="none" autoCorrect={false}
-        />
-      ) : null}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
@@ -83,20 +84,16 @@ const DEFAULT_VOLUME = 0.01;
 const DEFAULT_TF = 5;
 const DEFAULT_STRATEGY: StrategyId = 'GOLD_SCALP';
 
+/** Telegram alerts moved to Forex Strategies: auto trade only trades on MT5. */
 function runModeFromSession(row: AutoTradeSession | null | undefined): EngineRunMode {
-  if (!row) return 'both';
-  const tg = Boolean(row.telegramAlertsEnabled);
-  const tr = Boolean(row.enabled);
-  if (tr && tg) return 'both';
-  if (tr) return 'trade';
-  if (tg) return 'telegram';
-  return 'off';
+  if (!row) return 'trade';
+  return row.enabled ? 'trade' : 'off';
 }
 
 function flagsFromRunMode(mode: EngineRunMode) {
   return {
-    enabled: mode === 'trade' || mode === 'both',
-    telegramAlertsEnabled: mode === 'telegram' || mode === 'both',
+    enabled: mode !== 'off',
+    telegramAlertsEnabled: false,
   };
 }
 
@@ -122,7 +119,7 @@ export default function AutoTradeScreen() {
   const [timeframe, setTimeframe] = useState(DEFAULT_TF);
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
-  const [runMode, setRunMode] = useState<EngineRunMode>('both');
+  const [runMode, setRunMode] = useState<EngineRunMode>('trade');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
   const [pyramidMaxLayers, setPyramidMaxLayers] = useState('10');
@@ -191,7 +188,7 @@ export default function AutoTradeScreen() {
         setTimeframe(DEFAULT_TF);
         setSymbol(DEFAULT_SYMBOL);
         setVolume(DEFAULT_VOLUME);
-        setRunMode('both');
+        setRunMode('trade');
         setEnableTargetTrailing(true);
         setEnablePyramidLayers(false);
         setPyramidMaxLayers('10');
@@ -330,7 +327,7 @@ export default function AutoTradeScreen() {
   async function startAccount(accountId: string, modeOverride?: EngineRunMode) {
     const existing = sessionFor(accountId);
     const isEditing = accountId === editAccountId;
-    const mode = modeOverride ?? (isEditing ? (runMode === 'off' ? 'both' : runMode) : runModeFromSession(existing) === 'off' ? 'both' : runModeFromSession(existing));
+    const mode: EngineRunMode = modeOverride ?? 'trade';
     const flags = flagsFromRunMode(mode);
     const strategy = isEditing ? strategyId : existing?.strategyId ?? DEFAULT_STRATEGY;
     const sym = isEditing ? symbol : existing?.symbol ?? DEFAULT_SYMBOL;
@@ -614,20 +611,11 @@ export default function AutoTradeScreen() {
               </>
             ) : null}
 
-            <TipLabel k="atRunMode" style={styles.label}>Run mode (when you Start this account)</TipLabel>
-            <View style={styles.modeRow}>
-              {(['trade', 'telegram', 'both'] as const).map((mode) => (
-                <Pressable
-                  key={mode}
-                  onPress={() => setRunMode(mode)}
-                  style={[styles.modeChip, runMode === mode && styles.modeChipActive]}
-                >
-                  <Text style={styles.modeChipText}>
-                    {mode === 'trade' ? 'MT5' : mode === 'telegram' ? 'Telegram' : 'Both'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/(menu)/forex-strategies')}>
+              <Text style={styles.warnSmall}>
+                Auto trade only trades on MT5. Telegram alerts are on Forex Strategies ›
+              </Text>
+            </Pressable>
 
             {editSession?.enabled && editSession.strategyId !== strategyId ? (
               <Text style={styles.warnSmall}>

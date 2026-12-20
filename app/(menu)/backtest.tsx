@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
@@ -49,6 +50,7 @@ export default function BacktestScreen() {
   const [resultStopLoss, setResultStopLoss] = useState<number | null>(null);
   const [result, setResult] = useState<BacktestSummary | null>(null);
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
+  const { strategy: picked } = useLocalSearchParams<{ strategy?: string }>();
   const [strategyId, setStrategyId] = useState('GOLD_SCALP');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,11 +67,12 @@ export default function BacktestScreen() {
         if (connected) setAccountId(connected.id);
         if (strategies.length > 0) {
           setCatalog(strategies);
-          setStrategyId(strategies[0].id);
+          // Opened from Forex Strategies: that strategy.
+          setStrategyId(strategies.some((one) => one.id === picked) ? picked! : strategies[0].id);
         }
       })
       .catch(() => undefined);
-  }, [token]);
+  }, [token, picked]);
 
   const run = useCallback(async () => {
     if (!token || !accountId) {

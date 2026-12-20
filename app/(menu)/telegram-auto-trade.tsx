@@ -381,7 +381,7 @@ export default function TelegramSignalsScreen() {
     <Screen scroll>
       <View>
         <Eyebrow>INTRADAY ALERTS</Eyebrow>
-        <Title>Telegram group signals</Title>
+        <Title>Telegram auto trade</Title>
         <Hint>Connect Telegram, enable signal groups, optional per-account MT5 auto-trade.</Hint>
       </View>
 

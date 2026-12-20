@@ -17,7 +17,7 @@ export type PlanFeature =
   | 'reports';
 
 export const PLAN_FEATURE_LABELS: Record<PlanFeature, string> = {
-  auto_trade: 'Strategies & AI auto-trade',
+  auto_trade: 'Strategies & Forex Auto Trade',
   telegram_signals: 'Telegram group signals',
   telegram_auto_trade: 'Telegram signal → auto-trade',
   candlestick: 'Candlestick strategies',
@@ -38,8 +38,9 @@ export const SCREEN_FEATURE: Partial<Record<string, PlanFeature>> = {
   strategies: 'auto_trade',
   'auto-trade': 'auto_trade',
   'manual-trade': 'multi_trade',
-  '/(menu)/telegram-signals': 'telegram_signals',
-  '/(menu)/candlestick-strategies': 'candlestick',
+  '/(menu)/telegram-auto-trade': 'telegram_signals',
+  // The list is open (it shows the plan offer); a strategy's own alerts screen needs the forex alerts plan.
+  '/(menu)/forex-strategy': 'candlestick',
   '/(menu)/india-strategies': 'india_candlestick',
   '/(menu)/fusion-agent': 'fusion_agent',
   '/(menu)/backtest': 'backtest',

@@ -33,7 +33,7 @@ export default function CandlestickCombinedScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Combined performance' }} />
+      <Stack.Screen options={{ title: 'Candlestick performance' }} />
       <Screen scroll>
         <Eyebrow>REPORTING</Eyebrow>
         <Title>All six strategies</Title>

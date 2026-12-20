@@ -9,10 +9,10 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "buildNumber": "22"
+      "buildNumber": "24"
     },
     "android": {
-      "versionCode": 22,
+      "versionCode": 24,
       "package": "com.tradeai.pro",
       "adaptiveIcon": {
         "backgroundColor": "#101413",
@@ -52,6 +52,8 @@
       ],
       "expo-secure-store",
       "expo-sharing",
+      "expo-status-bar",
+      "expo-web-browser",
       [
         "expo-notifications",
         {

@@ -1,8 +1,10 @@
 import { router, Tabs, usePathname } from 'expo-router';
+import type { BottomTabBarProps } from 'expo-router/tabs';
+import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/AuthContext';
@@ -14,7 +16,7 @@ type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
 type TabScreenName = 'dashboard' | 'positions' | 'manual-trade' | 'auto-trade' | 'strategies';
 
-export const unstable_settings = { initialRouteName: 'dashboard' };
+export const unstable_settings = { anchor: 'dashboard' };
 
 type MenuRoute =
   | '/(menu)/accounts'
@@ -23,13 +25,13 @@ type MenuRoute =
   | '/(menu)/backtest'
   | '/(menu)/plan'
   | '/(menu)/profile'
-  | '/(menu)/telegram-signals'
+  | '/(menu)/telegram-auto-trade'
   | '/(menu)/economic-news'
   | '/(menu)/fusion-agent'
   | '/(menu)/notifications'
-  | '/(menu)/candlestick-strategies'
-  | '/(menu)/candlestick-strategy'
-  | '/(menu)/candlestick-strategies-combined'
+  | '/(menu)/forex-strategies'
+  | '/(menu)/forex-strategy'
+  | '/(menu)/forex-strategies-combined'
   | '/(menu)/india-strategies'
   | '/(menu)/india-auto-trade'
   | '/(menu)/owner'
@@ -53,9 +55,33 @@ type DrawerLink = {
   target: { kind: 'tab'; screen: TabScreenName } | { kind: 'menu'; route: MenuRoute };
 };
 
-const TAB_BAR_CONTENT_HEIGHT = 62;
-const TAB_BAR_PADDING_TOP = 8;
-const TAB_BAR_PADDING_BOTTOM = 10;
+/** The floating bottom bar: height of the card and the gap around it. */
+const TAB_BAR_HEIGHT = 66;
+const TAB_PILL_INSET = 7;
+
+const TAB_ITEMS: Record<TabScreenName, { label: string; icon: SymbolName }> = {
+  dashboard: { label: 'Home', icon: { ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' } },
+  positions: {
+    label: 'Positions',
+    icon: { ios: 'list.bullet.rectangle', android: 'format_list_bulleted', web: 'format_list_bulleted' },
+  },
+  'auto-trade': { label: 'Auto', icon: { ios: 'bolt.fill', android: 'bolt', web: 'bolt' } },
+  'manual-trade': { label: 'Multi', icon: { ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' } },
+  strategies: { label: 'Strategy', icon: { ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' } },
+};
+const isTabScreen = (name: string): name is TabScreenName => name in TAB_ITEMS;
+
+/** Tab bar feel: a tick on switch, a warning buzz on a locked tab. Phones only; never blocks a press. */
+const tabHaptic = (kind: 'switch' | 'locked' | 'hold') => {
+  if (Platform.OS === 'web') return;
+  const done =
+    kind === 'switch'
+      ? Haptics.selectionAsync()
+      : kind === 'locked'
+        ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  done.catch(() => undefined);
+};
 
 /** Shown at the top of the drawer for the owner (super admin) only. */
 const ownerSection: { title: string; links: DrawerLink[] } = {
@@ -100,12 +126,53 @@ function openPlanFor(feature: PlanFeature) {
 
 const drawerSections: { title: string; links: DrawerLink[] }[] = [
   {
-    title: 'Trade',
+    title: 'Home',
     links: [
       {
         label: 'Dashboard',
         target: { kind: 'tab', screen: 'dashboard' },
         icon: { ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' },
+      },
+      {
+        label: 'Economic news',
+        target: { kind: 'menu', route: '/(menu)/economic-news' },
+        icon: { ios: 'newspaper', android: 'newspaper', web: 'newspaper' },
+        subtitle: 'USD calendar · risk',
+      },
+      {
+        label: 'Notifications',
+        target: { kind: 'menu', route: '/(menu)/notifications' },
+        icon: { ios: 'bell', android: 'notifications', web: 'notifications' },
+        subtitle: 'Auto-trade · brokers · TG',
+      },
+    ],
+  },
+  {
+    title: 'Indian Market',
+    links: [
+      {
+        label: 'Index Strategies',
+        target: { kind: 'menu', route: '/(menu)/india-strategies' },
+        icon: { ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' },
+        subtitle: 'All strategies · Telegram alerts',
+      },
+      {
+        label: 'Auto trade',
+        target: { kind: 'menu', route: '/(menu)/india-auto-trade' },
+        icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
+        subtitle: 'ATM options · paper',
+        india: true,
+      },
+    ],
+  },
+  {
+    title: 'Forex Market',
+    links: [
+      {
+        label: 'Broker accounts',
+        target: { kind: 'menu', route: '/(menu)/accounts' },
+        icon: { ios: 'wallet.pass', android: 'account_balance_wallet', web: 'account_balance_wallet' },
+        subtitle: 'Connect · MT4/MT5',
       },
       {
         label: 'Open positions',
@@ -118,7 +185,7 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         icon: { ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' },
       },
       {
-        label: 'Auto trade',
+        label: 'Forex Auto Trade',
         target: { kind: 'tab', screen: 'auto-trade' },
         icon: { ios: 'bolt.fill', android: 'bolt', web: 'bolt' },
       },
@@ -128,57 +195,16 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         icon: { ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' },
       },
       {
-        label: 'Candlestick strategies',
-        target: { kind: 'menu', route: '/(menu)/candlestick-strategies' },
+        label: 'Forex Strategies',
+        target: { kind: 'menu', route: '/(menu)/forex-strategies' },
         icon: { ios: 'chart.bar', android: 'candlestick_chart', web: 'candlestick_chart' },
-        subtitle: '6 pattern engines',
+        subtitle: 'All forex & gold strategies',
       },
       {
-        label: 'India Index Strategies',
-        target: { kind: 'menu', route: '/(menu)/india-strategies' },
-        icon: { ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' },
-        subtitle: 'All strategies · Telegram alerts',
-      },
-      {
-        label: 'India auto trade',
-        target: { kind: 'menu', route: '/(menu)/india-auto-trade' },
-        icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
-        subtitle: 'ATM options · paper',
-        india: true,
-      },
-    ],
-  },
-  {
-    title: 'More',
-    links: [
-      {
-        label: 'Notifications',
-        target: { kind: 'menu', route: '/(menu)/notifications' },
-        icon: { ios: 'bell', android: 'notifications', web: 'notifications' },
-        subtitle: 'Auto-trade · brokers · TG',
-      },
-      {
-        label: 'Broker accounts',
-        target: { kind: 'menu', route: '/(menu)/accounts' },
-        icon: { ios: 'wallet.pass', android: 'account_balance_wallet', web: 'account_balance_wallet' },
-        subtitle: 'Connect · MT4/MT5',
-      },
-      {
-        label: 'Reports',
-        target: { kind: 'menu', route: '/(menu)/reports' },
-        icon: { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' },
-      },
-      {
-        label: 'TG group signals',
-        target: { kind: 'menu', route: '/(menu)/telegram-signals' },
+        label: 'Telegram auto trade',
+        target: { kind: 'menu', route: '/(menu)/telegram-auto-trade' },
         icon: { ios: 'paperplane', android: 'send', web: 'send' },
-        subtitle: 'Telegram reader',
-      },
-      {
-        label: 'Economic news',
-        target: { kind: 'menu', route: '/(menu)/economic-news' },
-        icon: { ios: 'newspaper', android: 'newspaper', web: 'newspaper' },
-        subtitle: 'USD calendar · risk',
+        subtitle: 'Copy group signals to MT5',
       },
       {
         label: 'Fusion AI Agent',
@@ -197,6 +223,16 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         icon: { ios: 'clock.arrow.circlepath', android: 'history', web: 'history' },
       },
       {
+        label: 'Reports',
+        target: { kind: 'menu', route: '/(menu)/reports' },
+        icon: { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' },
+      },
+    ],
+  },
+  {
+    title: 'Account',
+    links: [
+      {
         label: 'Upgrade plan',
         target: { kind: 'menu', route: '/(menu)/plan' },
         icon: { ios: 'crown', android: 'workspace_premium', web: 'workspace_premium' },
@@ -210,41 +246,176 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
   },
 ];
 
-function TabIcon({ name, color, focused, locked }: { name: SymbolName; color: ColorValue; focused: boolean; locked?: boolean }) {
-  const progress = useRef(new Animated.Value(focused ? 1 : 0)).current;
-  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.06] });
+/** One tab: the icon lifts and grows when active, and the whole button squeezes on press. */
+function TabButton({
+  label,
+  icon,
+  focused,
+  locked,
+  onPress,
+  onLongPress,
+}: {
+  label: string;
+  icon: SymbolName;
+  focused: boolean;
+  locked: boolean;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
   const { colors } = useAppTheme();
+  const focus = useRef(new Animated.Value(focused ? 1 : 0)).current;
+  const press = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    Animated.spring(progress, {
-      toValue: focused ? 1 : 0,
-      useNativeDriver: true,
-      speed: 20,
-      bounciness: 6,
-    }).start();
-  }, [focused, progress]);
+    Animated.spring(focus, { toValue: focused ? 1 : 0, useNativeDriver: true, damping: 12, stiffness: 190, mass: 0.8 }).start();
+  }, [focused, focus]);
+
+  const squeeze = (toValue: number) =>
+    Animated.spring(press, { toValue, useNativeDriver: true, damping: 14, stiffness: 320, mass: 0.6 }).start();
+  const lift = focus.interpolate({ inputRange: [0, 1], outputRange: [0, -2] });
+  const grow = focus.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] });
+  const labelFade = focus.interpolate({ inputRange: [0, 1], outputRange: [0.62, 1] });
+  const tone = focused ? colors.accent : colors.quiet;
 
   return (
-    <View style={styles.tabIconSlot}>
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.tabIndicator,
-          {
-            backgroundColor: colors.accentDim,
-            opacity: progress,
-            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) }],
-          },
-        ]}
-      />
-      <Animated.View style={[styles.tabIcon, { transform: [{ scale }] }, locked && styles.tabIconLocked]}>
-        <SymbolView name={name} tintColor={color} size={23} />
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      accessibilityLabel={locked ? `${label}, locked` : label}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      onPressIn={() => squeeze(0.86)}
+      onPressOut={() => squeeze(1)}
+      style={styles.tabButton}
+    >
+      <Animated.View style={[styles.tabButtonInner, { transform: [{ scale: press }] }]}>
+        <Animated.View style={[styles.tabIcon, locked && styles.tabIconLocked, { transform: [{ translateY: lift }, { scale: grow }] }]}>
+          <SymbolView name={icon} tintColor={tone} size={22} />
+        </Animated.View>
+        <Animated.Text
+          numberOfLines={1}
+          style={[
+            styles.tabLabel,
+            { color: tone, opacity: labelFade, transform: [{ translateY: lift }] },
+            focused && styles.tabLabelActive,
+          ]}
+        >
+          {label}
+        </Animated.Text>
+        {locked ? (
+          <View style={[styles.tabLock, { backgroundColor: colors.panel, borderColor: colors.line }]} pointerEvents="none">
+            <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} tintColor={colors.muted} size={9} />
+          </View>
+        ) : null}
       </Animated.View>
-      {locked ? (
-        <View style={styles.tabLock} pointerEvents="none">
-          <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} tintColor={colors.muted} size={11} />
+    </Pressable>
+  );
+}
+
+/** Floating bottom bar: a glowing pill slides under the active tab. */
+function PremiumTabBar({
+  state,
+  emitter,
+  navigateToTab,
+  bottomInset,
+  isLocked,
+}: BottomTabBarProps & { bottomInset: number; isLocked: (screen: TabScreenName) => boolean }) {
+  const { colors } = useAppTheme();
+  const routes = state.routes.filter((route) => isTabScreen(route.name));
+  const activeKey = state.routes[state.index]?.key;
+  const activeIndex = Math.max(0, routes.findIndex((route) => route.key === activeKey));
+  const [rowWidth, setRowWidth] = useState(0);
+  const itemWidth = routes.length ? rowWidth / routes.length : 0;
+  const slide = useRef(new Animated.Value(activeIndex)).current;
+  const pulse = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(slide, { toValue: activeIndex, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.9 }),
+      Animated.sequence([
+        Animated.timing(pop, { toValue: 0.82, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.spring(pop, { toValue: 1, useNativeDriver: true, damping: 9, stiffness: 220 }),
+      ]),
+    ]).start();
+  }, [activeIndex, pop, slide]);
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  const translateX = Animated.multiply(slide, itemWidth);
+  const haloOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] });
+  const haloScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.08] });
+
+  return (
+    <View style={[styles.tabBarWrap, { paddingBottom: bottomInset + 10, backgroundColor: colors.bg }]}>
+      <View
+        style={[
+          styles.tabBarCard,
+          { backgroundColor: colors.panel, borderColor: tint(colors.accent, 0.22), shadowColor: colors.accent },
+        ]}
+      >
+        <View pointerEvents="none" style={[styles.tabBarSheen, { backgroundColor: tint('#ffffff', 0.035) }]} />
+        <View pointerEvents="none" style={[styles.tabBarEdge, { backgroundColor: tint(colors.accent, 0.5) }]} />
+        <View style={styles.tabRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+          {itemWidth > 0 ? (
+            <Animated.View pointerEvents="none" style={[styles.tabPillSlot, { width: itemWidth, transform: [{ translateX }] }]}>
+              <Animated.View
+                style={[
+                  styles.tabHalo,
+                  { width: itemWidth - 4, backgroundColor: tint(colors.accent, 0.14), opacity: haloOpacity, transform: [{ scale: haloScale }] },
+                ]}
+              />
+              <Animated.View
+                style={[
+                  styles.tabPill,
+                  {
+                    width: itemWidth - TAB_PILL_INSET * 2,
+                    backgroundColor: colors.accentDim,
+                    borderColor: tint(colors.accent, 0.42),
+                    transform: [{ scaleX: pop }],
+                  },
+                ]}
+              >
+                <View style={[styles.tabPillBar, { backgroundColor: colors.accent, shadowColor: colors.accent }]} />
+              </Animated.View>
+            </Animated.View>
+          ) : null}
+          {routes.map((route) => {
+            const screen = route.name as TabScreenName;
+            const item = TAB_ITEMS[screen];
+            const focused = route.key === activeKey;
+            return (
+              <TabButton
+                key={route.key}
+                label={item.label}
+                icon={item.icon}
+                focused={focused}
+                locked={isLocked(screen)}
+                onPress={() => {
+                  const locked = isLocked(screen);
+                  if (locked) tabHaptic('locked');
+                  else if (!focused) tabHaptic('switch');
+                  const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                  if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+                }}
+                onLongPress={() => {
+                  tabHaptic('hold');
+                  emitter.emit({ type: 'tabLongPress', target: route.key });
+                }}
+              />
+            );
+          })}
         </View>
-      ) : null}
+      </View>
     </View>
   );
 }
@@ -309,23 +480,10 @@ export default function TabLayout() {
   return (
     <View style={styles.root}>
       <Tabs
+        backBehavior="initialRoute"
         safeAreaInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        tabBar={(props) => <PremiumTabBar {...props} bottomInset={safeBottom} isLocked={(screen) => Boolean(lockedTab(screen))} />}
         screenOptions={{
-          tabBarActiveTintColor: colors.accent,
-          tabBarInactiveTintColor: colors.quiet,
-          tabBarStyle: [
-            styles.tabBar,
-            {
-              backgroundColor: colors.panel,
-              borderTopColor: colors.line,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              height: TAB_BAR_CONTENT_HEIGHT + TAB_BAR_PADDING_TOP + TAB_BAR_PADDING_BOTTOM + safeBottom,
-              paddingTop: TAB_BAR_PADDING_TOP,
-              paddingBottom: TAB_BAR_PADDING_BOTTOM + safeBottom,
-            },
-          ],
-          tabBarLabelStyle: styles.tabLabel,
-          tabBarItemStyle: styles.tabItem,
           headerStyle: [styles.header, { backgroundColor: colors.bg }],
           headerShadowVisible: false,
           headerTintColor: colors.text,
@@ -342,9 +500,6 @@ export default function TabLayout() {
           name="dashboard"
           options={{
             title: 'Home',
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon name={{ ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' }} color={color} focused={focused} />
-            ),
           }}
         />
         <Tabs.Screen
@@ -352,13 +507,6 @@ export default function TabLayout() {
           options={{
             title: 'Positions',
             headerTitle: 'Open positions',
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon
-                name={{ ios: 'list.bullet.rectangle', android: 'format_list_bulleted', web: 'format_list_bulleted' }}
-                color={color}
-                focused={focused}
-              />
-            ),
           }}
         />
         <Tabs.Screen
@@ -366,9 +514,6 @@ export default function TabLayout() {
           listeners={tabListeners('auto-trade')}
           options={{
             title: 'Auto',
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon name={{ ios: 'bolt.fill', android: 'bolt', web: 'bolt' }} color={color} focused={focused} locked={Boolean(lockedTab('auto-trade'))} />
-            ),
           }}
         />
         <Tabs.Screen
@@ -377,9 +522,6 @@ export default function TabLayout() {
           options={{
             title: 'Multi',
             headerTitle: 'Multi-account trade',
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon name={{ ios: 'arrow.left.arrow.right', android: 'sync_alt', web: 'sync_alt' }} color={color} focused={focused} locked={Boolean(lockedTab('manual-trade'))} />
-            ),
           }}
         />
         <Tabs.Screen
@@ -387,14 +529,6 @@ export default function TabLayout() {
           listeners={tabListeners('strategies')}
           options={{
             title: 'Strategy',
-            tabBarIcon: ({ color, focused }) => (
-              <TabIcon
-                name={{ ios: 'chart.line.uptrend.xyaxis', android: 'show_chart', web: 'show_chart' }}
-                color={color}
-                focused={focused}
-                locked={Boolean(lockedTab('strategies'))}
-              />
-            ),
           }}
         />
       </Tabs>
@@ -496,14 +630,40 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  tabBar: { elevation: 12, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: -4 } },
-  tabItem: { paddingVertical: 2 },
-  tabLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
-  tabIconSlot: { width: 58, height: 34, alignItems: 'center', justifyContent: 'center' },
-  tabIndicator: { position: 'absolute', width: 52, height: 32, borderRadius: 16 },
-  tabIcon: { width: 32, height: 30, alignItems: 'center', justifyContent: 'center' },
+  tabBarWrap: { paddingHorizontal: 14, paddingTop: 6 },
+  tabBarCard: {
+    height: TAB_BAR_HEIGHT,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'visible',
+    elevation: 16,
+    shadowOpacity: 0.32,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  tabBarSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: TAB_BAR_HEIGHT / 2, borderTopLeftRadius: 26, borderTopRightRadius: 26 },
+  tabBarEdge: { position: 'absolute', top: 0, left: 36, right: 36, height: 1, borderRadius: 1 },
+  tabRow: { flex: 1, flexDirection: 'row' },
+  tabPillSlot: { position: 'absolute', top: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  tabHalo: { position: 'absolute', top: 3, bottom: 3, borderRadius: 22 },
+  tabPill: { position: 'absolute', top: TAB_PILL_INSET, bottom: TAB_PILL_INSET, borderRadius: 19, borderWidth: 1, alignItems: 'center' },
+  tabPillBar: {
+    width: 22,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    shadowOpacity: 0.9,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 4,
+  },
+  tabButton: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabButtonInner: { alignItems: 'center', justifyContent: 'center', paddingTop: 2 },
+  tabIcon: { width: 30, height: 28, alignItems: 'center', justifyContent: 'center' },
   tabIconLocked: { opacity: 0.45 },
-  tabLock: { position: 'absolute', right: 10, top: 0 },
+  tabLabel: { fontSize: 10.5, fontWeight: '600', marginTop: 1, letterSpacing: 0.2 },
+  tabLabelActive: { fontWeight: '800' },
+  tabLock: { position: 'absolute', right: -6, top: -2, width: 16, height: 16, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   header: {},
   headerTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.2 },
   menuButton: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },

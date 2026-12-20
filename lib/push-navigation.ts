@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 const HREF_TO_ROUTE: Record<string, string> = {
   '/auto-trade': '/(tabs)/auto-trade',
   '/brokers/accounts': '/(menu)/accounts',
-  '/telegram-group-signals': '/(menu)/telegram-signals',
+  '/telegram-group-signals': '/(menu)/telegram-auto-trade',
   '/notifications': '/(menu)/notifications',
   '/fusion-agent': '/(menu)/fusion-agent',
   '/india-auto-trade': '/(menu)/india-auto-trade',

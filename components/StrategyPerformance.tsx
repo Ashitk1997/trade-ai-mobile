@@ -76,7 +76,7 @@ export function StrategyPerformance() {
   const locked = !access.allows(feature);
   const open = () => (locked
     ? router.push({ pathname: '/(menu)/plan', params: { feature } })
-    : router.push(market === 'india' ? '/(menu)/india-strategies' : market === 'gold' ? '/(tabs)/strategies' : '/(menu)/candlestick-strategies'));
+    : router.push(market === 'india' ? '/(menu)/india-strategies' : '/(menu)/forex-strategies'));
 
   return (
     <View style={styles.wrap}>

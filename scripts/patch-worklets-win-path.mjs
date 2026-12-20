@@ -32,13 +32,15 @@ function stagingMarkGroovy(slug) {
 
 function patchKotlinCmakeArgs(text) {
   let out = text.replace(/-DCMAKE_OBJECT_PATH_MAX=\d+/g, CMAKE_MAX);
+  // Kotlin needs a string: repair a flag an older run wrote without quotes.
+  out = out.replace(/^(\s*)-DCMAKE_OBJECT_PATH_MAX=(\d+),/gm, '$1"-DCMAKE_OBJECT_PATH_MAX=$2",');
   out = out.replace(/"-DCMAKE_BUILD_PARALLEL_LEVEL=\d+"/g, CMAKE_PARALLEL_KOTLIN);
   out = out.replace(/-DCMAKE_BUILD_PARALLEL_LEVEL=\d+,/g, `${CMAKE_PARALLEL_KOTLIN},`);
   if (!out.includes(CMAKE_PARALLEL_FLAG)) {
     if (!out.includes(CMAKE_MAX)) {
       out = out.replace(
         'arguments(\n                    "-DANDROID_STL=c++_shared",',
-        `arguments(\n                    ${CMAKE_MAX},\n                    ${CMAKE_PARALLEL_KOTLIN},\n                    "-DANDROID_STL=c++_shared",`,
+        `arguments(\n                    "${CMAKE_MAX}",\n                    ${CMAKE_PARALLEL_KOTLIN},\n                    "-DANDROID_STL=c++_shared",`,
       );
     }
     out = out.replace(

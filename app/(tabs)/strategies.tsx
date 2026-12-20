@@ -122,10 +122,10 @@ export default function StrategiesScreen() {
       <Title>Strategy control</Title>
       <Hint>Each broker account keeps its own strategy. Use Auto tab to run MT5; Telegram tab to start or stop alerts only.</Hint>
 
-      <Pressable onPress={() => router.push('/(menu)/candlestick-strategies')}>
+      <Pressable onPress={() => router.push('/(menu)/forex-strategies')}>
         <Card>
-          <Text style={styles.acc}>Candlestick strategies (6 patterns)</Text>
-          <Text style={styles.meta}>Bullish/Bearish engulfing, stars, hammer, shooting star — alerts &amp; backtest</Text>
+          <Text style={styles.acc}>Forex Strategies</Text>
+          <Text style={styles.meta}>Every forex and gold strategy — candlestick alerts, MT5 and backtest</Text>
         </Card>
       </Pressable>
 

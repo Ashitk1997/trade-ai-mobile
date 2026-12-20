@@ -15,12 +15,22 @@ const label = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('
   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
 
-/** The daily P&L picture of the India alerts: sent to the default group after 3:16 PM, and here for any day. */
-export function IndiaDailyReport({ data }: { data: AlertsOverview }) {
+/** What the card needs of a report; India and forex reports both have it. */
+type ReportPicture = Pick<DailyReport, 'day' | 'rows' | 'cancelled' | 'png' | 'filename'>;
+
+/**
+ * The daily P&L picture of the India alerts: sent to the default group after 3:16 PM, and here for any day. Forex
+ * passes its own `fetchReport` and `note`.
+ */
+export function IndiaDailyReport({ data, fetchReport, note }: {
+  data: Pick<AlertsOverview, 'channel'>;
+  fetchReport?: (day: string, token: string) => Promise<ReportPicture>;
+  note?: string;
+}) {
   const styles = useThemedStyles(createStyles);
   const { token } = useAuth();
   const [day, setDay] = useState(istToday());
-  const [report, setReport] = useState<DailyReport | null>(null);
+  const [report, setReport] = useState<ReportPicture | null>(null);
   const [ratio, setRatio] = useState(1.6);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +47,7 @@ export function IndiaDailyReport({ data }: { data: AlertsOverview }) {
     setLoading(true);
     setError('');
     try {
-      setReport(await alertsFetch<DailyReport>(`report/${day}`, token));
+      setReport(await (fetchReport ? fetchReport(day, token) : alertsFetch<DailyReport>(`report/${day}`, token)));
     } catch (err) {
       setReport(null);
       setError(err instanceof Error ? err.message : 'Could not make the report.');
@@ -69,7 +79,7 @@ export function IndiaDailyReport({ data }: { data: AlertsOverview }) {
     <Card>
       <Text style={styles.title}>Daily report</Text>
       <Text style={styles.muted}>
-        Sent to the default group after 3:16 PM, once every trade of the day is closed.
+        {note ?? 'Sent to the default group after 3:16 PM, once every trade of the day is closed.'}
         {data.channel.reportDay === today ? ' Today’s report was sent.' : ''}
       </Text>
       {data.channel.reportError ? <Text style={styles.error}>{data.channel.reportError}</Text> : null}
