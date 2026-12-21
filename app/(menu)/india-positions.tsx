@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { alpha, Badge, EmptyBox, HeroCard, Kicker, SectionTitle, StatTile } from '@/components/IndiaUi';
@@ -14,7 +14,9 @@ import {
   indiaFetch, istTime, rupees, type IndiaPosition, type IndiaPositions, type PositionFilter,
 } from '@/lib/india-auto-trade';
 
-const REFRESH_MS = 3_000;
+/** The engine prices open trades every second; with nothing open, a slower refresh is enough. */
+const LIVE_MS = 1_000;
+const IDLE_MS = 3_000;
 const FILTERS: Array<{ id: PositionFilter; label: string }> = [
   { id: 'ALL', label: 'All' },
   { id: 'PAPER', label: 'Paper' },
@@ -27,6 +29,7 @@ const pnlOf = (row: IndiaPosition) => row.pnl ?? 0;
 const matches = (row: { mode: string }, filter: PositionFilter) => filter === 'ALL' || row.mode === filter;
 const num = (value?: number) => (value === undefined ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: 2 }));
 const signedPts = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)} pts`);
+const clockText = (at: Date) => at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** Indian market → Positions: every open India trade with its profit or loss now, and close-all buttons. */
 export default function IndiaPositionsScreen() {
@@ -41,11 +44,17 @@ export default function IndiaPositionsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PositionFilter>('ALL');
   const [confirm, setConfirm] = useState<Which | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  /** Read by the poll loop, so it can speed up as soon as a position opens. */
+  const hasOpen = useRef(false);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      setData(await indiaFetch<IndiaPositions>('positions', token));
+      const next = await indiaFetch<IndiaPositions>('positions', token);
+      hasOpen.current = next.open.length > 0;
+      setData(next);
+      setUpdatedAt(new Date());
       setLoadError('');
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Could not load India positions.');
@@ -59,7 +68,7 @@ export default function IndiaPositionsScreen() {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const poll = async () => {
         await load();
-        if (active) timer = setTimeout(() => void poll(), REFRESH_MS);
+        if (active) timer = setTimeout(() => void poll(), hasOpen.current ? LIVE_MS : IDLE_MS);
       };
       void poll();
       return () => {
@@ -129,9 +138,11 @@ export default function IndiaPositionsScreen() {
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
       <HeroCard>
-        <Kicker live={open.length > 0}>{`OPEN P&L${filter === 'ALL' ? '' : ` · ${filter}`}`}</Kicker>
-        <Text style={[styles.total, toneOf(total)]} numberOfLines={1} adjustsFontSizeToFit>{rupees(total)}</Text>
-        <Text style={styles.muted}>{open.length} open · {waiting.length} waiting · updates every 3 seconds</Text>
+        <Kicker live={open.length > 0}>{`${open.length ? 'LIVE · ' : ''}OPEN P&L${filter === 'ALL' ? '' : ` · ${filter}`}`}</Kicker>
+        <LivePnl value={total} style={styles.total} />
+        <Text style={styles.muted}>
+          {open.length} open · {waiting.length} waiting{updatedAt ? ` · updated ${clockText(updatedAt)}` : ''}
+        </Text>
         <View style={styles.tiles}>
           <StatTile label="Profitable" value={String(profitable.length)} valueStyle={{ color: colors.accent }} />
           <StatTile label="Losing" value={String(losing.length)} valueStyle={{ color: colors.danger }} />
@@ -184,7 +195,7 @@ export default function IndiaPositionsScreen() {
                   <Text style={[styles.contract, { color: row.contract.endsWith('PE') ? colors.danger : colors.accent }]}>{row.contract}</Text>
                   <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
                 </View>
-                <Text style={[styles.pnl, toneOf(pnl)]}>{row.pnl === undefined ? '—' : rupees(pnl)}</Text>
+                <LivePnl value={row.pnl} style={styles.pnl} />
               </View>
               <Text style={styles.muted}>{row.strategyName} · {row.timeframe}m · {istTime(row.entryAt)}</Text>
               <View style={styles.facts}>
@@ -241,6 +252,34 @@ export default function IndiaPositionsScreen() {
   );
 }
 
+/** Rupees that flash green or red for a moment when the value goes up or down. */
+function LivePnl({ value, style }: { value?: number; style: StyleProp<TextStyle> }) {
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const last = useRef(value);
+  const glow = useRef(new Animated.Value(0)).current;
+  const [dir, setDir] = useState<'up' | 'down'>('up');
+  useEffect(() => {
+    const before = last.current;
+    last.current = value;
+    if (before === undefined || value === undefined || before === value) return;
+    setDir(value > before ? 'up' : 'down');
+    glow.setValue(1);
+    Animated.timing(glow, { toValue: 0, duration: 900, useNativeDriver: false }).start();
+  }, [glow, value]);
+  const flash = dir === 'up' ? colors.accent : colors.danger;
+  const color = value === undefined || value === 0 ? colors.text : value > 0 ? colors.accent : colors.danger;
+  return (
+    <Animated.View
+      style={[styles.liveNum, { backgroundColor: glow.interpolate({ inputRange: [0, 1], outputRange: [alpha(flash, 0), alpha(flash, 0.3)] }) }]}
+    >
+      <Text style={[style, { color }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value === undefined ? '—' : rupees(Math.round(value * 100) / 100)}
+      </Text>
+    </Animated.View>
+  );
+}
+
 function CloseButton({ label, count, color, icon, disabled, onPress }: {
   label: string;
   count: number;
@@ -283,7 +322,8 @@ function createStyles(colors: ThemeColors) {
     error: { color: colors.danger, fontSize: 13, marginBottom: 8 },
     notice: { color: colors.accent, fontSize: 13, marginBottom: 8 },
     muted: { color: colors.muted, fontSize: 12 },
-    total: { fontSize: 32, fontWeight: '800', letterSpacing: -0.5, marginVertical: 4 },
+    total: { fontSize: 32, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+    liveNum: { alignSelf: 'flex-start', paddingHorizontal: 6, marginHorizontal: -6, marginVertical: 2, borderRadius: 8 },
     tiles: { flexDirection: 'row', gap: 10, marginTop: 10 },
     filter: {
       flexDirection: 'row', gap: 4, padding: 4, marginTop: 14, marginBottom: 10, borderRadius: 12,
@@ -309,7 +349,7 @@ function createStyles(colors: ThemeColors) {
     rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
     rowName: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap' },
     contract: { fontSize: 15, fontWeight: '800' },
-    pnl: { fontSize: 17, fontWeight: '800' },
+    pnl: { fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
     facts: { flexDirection: 'row', gap: 8, marginTop: 4 },
     fact: { flex: 1, gap: 2, padding: 8, borderRadius: 10, backgroundColor: alpha(colors.text, 0.04) },
     factLabel: { color: colors.quiet, fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
