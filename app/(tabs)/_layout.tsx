@@ -34,6 +34,7 @@ type MenuRoute =
   | '/(menu)/forex-strategies-combined'
   | '/(menu)/india-strategies'
   | '/(menu)/india-auto-trade'
+  | '/(menu)/india-positions'
   | '/(menu)/owner'
   | '/(menu)/owner-customers'
   | '/(menu)/owner-plans'
@@ -161,6 +162,13 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         target: { kind: 'menu', route: '/(menu)/india-auto-trade' },
         icon: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
         subtitle: 'ATM options · paper',
+        india: true,
+      },
+      {
+        label: 'Positions',
+        target: { kind: 'menu', route: '/(menu)/india-positions' },
+        icon: { ios: 'list.bullet.rectangle', android: 'format_list_bulleted', web: 'format_list_bulleted' },
+        subtitle: 'Open P&L · close all',
         india: true,
       },
     ],

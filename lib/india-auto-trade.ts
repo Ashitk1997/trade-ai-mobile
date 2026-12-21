@@ -172,3 +172,50 @@ export function loginReturn(params: Record<string, unknown> | null | undefined):
   }
   return back.tokenId || back.request_token || back.auth_token ? back : null;
 }
+
+/** Positions screen (GET /india/positions): open trades with their profit or loss now, and setups not bought yet. */
+export type IndiaPosition = {
+  id: string;
+  mode: 'PAPER' | 'LIVE';
+  strategyId: string;
+  strategyName: string;
+  underlying: string;
+  timeframe: number;
+  side: 'BUY' | 'SELL';
+  contract: string;
+  expiry?: string;
+  lots: number;
+  quantity?: number;
+  entryPrice?: number;
+  lastPrice?: number;
+  points?: number;
+  pnl?: number;
+  spotEntry: number;
+  spotStop: number;
+  spotTarget1?: number;
+  spotTarget: number;
+  lastSpot?: number;
+  target1Done: boolean;
+  entryAt?: string;
+  closing: boolean;
+  liveError?: string;
+};
+export type IndiaWaiting = {
+  id: string;
+  mode: 'PAPER' | 'LIVE';
+  strategyName: string;
+  underlying: string;
+  timeframe: number;
+  side: 'BUY' | 'SELL';
+  entryType: 'STOP' | 'LIMIT';
+  spotEntry: number;
+  spotStop: number;
+  spotTarget: number;
+  lots: number;
+};
+export type IndiaPositions = {
+  open: IndiaPosition[];
+  waiting: IndiaWaiting[];
+  summary: { open: number; profitable: number; losing: number; pnl: number; paperPnl: number; livePnl: number };
+};
+export type PositionFilter = 'ALL' | 'PAPER' | 'LIVE';
