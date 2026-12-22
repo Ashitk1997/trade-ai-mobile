@@ -19,7 +19,7 @@ const label = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('
 type ReportPicture = Pick<DailyReport, 'day' | 'rows' | 'cancelled' | 'png' | 'filename'>;
 
 /**
- * The daily P&L picture of the India alerts: sent to the default group after 3:16 PM, and here for any day. Forex
+ * The daily P&L picture of the India alerts: sent to the alert groups and the free group after 3:16 PM, and here for any day. Forex
  * passes its own `fetchReport` and `note`.
  */
 export function IndiaDailyReport({ data, fetchReport, note }: {
@@ -79,7 +79,7 @@ export function IndiaDailyReport({ data, fetchReport, note }: {
     <Card>
       <Text style={styles.title}>Daily report</Text>
       <Text style={styles.muted}>
-        {note ?? 'Sent to the default group after 3:16 PM, once every trade of the day is closed.'}
+        {note ?? 'Sent after 3:16 PM, once every trade of the day is closed: to the groups the alerts went to (else the default group) and to the free group. 1 lot each. Send /report in a group for it anytime.'}
         {data.channel.reportDay === today ? ' Today’s report was sent.' : ''}
       </Text>
       {data.channel.reportError ? <Text style={styles.error}>{data.channel.reportError}</Text> : null}
