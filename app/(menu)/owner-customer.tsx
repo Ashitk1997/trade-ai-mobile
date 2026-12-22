@@ -238,8 +238,9 @@ export default function OwnerCustomerScreen() {
             ) : (
               <>
                 <Hint>
-                  Ban: no sign-in, signed out of web and app within a minute, and every auto trade, alert, Telegram copy and push
-                  stopped. Open trades are left to their SL and target. The plan stays as it is.
+                  Ban: no sign-in, signed out of web and app within a minute, every auto trade, alert, Telegram copy and push
+                  stopped, and MT5 accounts, Telegram and the India broker disconnected (the India broker once its last open
+                  trade has closed). Open trades are left to their SL and target. The plan stays as it is.
                 </Hint>
                 <Field label="Reason (only you see it)" value={banReason} onChangeText={setBanReason} placeholder="e.g. payment fraud" maxLength={300} />
                 <View style={styles.switchRow}>
