@@ -6,6 +6,9 @@ import { Picker } from '@react-native-picker/picker';
 import { BrokerTradeHistory } from '@/components/BrokerTradeHistory';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { MarketSwitch } from '@/components/MarketSwitch';
+import IndiaAutoTradeScreen from '@/app/(menu)/india-auto-trade';
+import { useMarket } from '@/lib/market-choice';
 import { useAuth } from '@/context/AuthContext';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { apiFetch } from '@/lib/api';
@@ -106,7 +109,13 @@ function strategyName(catalog: StrategyDefinition[], id: string): string {
   return catalog.find((s) => s.id === id)?.name ?? id.replaceAll('_', ' ');
 }
 
-export default function AutoTradeScreen() {
+/** Forex or India auto trade, by the Forex | India switch. */
+export default function AutoTradeTab() {
+  const market = useMarket();
+  return market === 'india' ? <IndiaAutoTradeScreen header={<MarketSwitch />} /> : <AutoTradeScreen />;
+}
+
+function AutoTradeScreen() {
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
 
@@ -442,6 +451,7 @@ export default function AutoTradeScreen() {
 
   return (
     <Screen scroll>
+      <MarketSwitch />
       <View>
         <Eyebrow>AI EXECUTION</Eyebrow>
         <Title>Auto trade</Title>

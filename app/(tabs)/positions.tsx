@@ -12,6 +12,9 @@ import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 import { OpenPositionRow, PositionsList, useOpenPositions } from '@/components/open-positions';
 import { PlanUsageBanner } from '@/components/PlanUsageBanner';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { MarketSwitch } from '@/components/MarketSwitch';
+import IndiaPositionsScreen from '@/app/(menu)/india-positions';
+import { useMarket } from '@/lib/market-choice';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
@@ -29,7 +32,13 @@ type BrokerAccount = {
   connectionStatus: string;
 };
 
-export default function PositionsScreen() {
+/** Forex or India positions, by the Forex | India switch. */
+export default function PositionsTab() {
+  const market = useMarket();
+  return market === 'india' ? <IndiaPositionsScreen header={<MarketSwitch />} /> : <PositionsScreen />;
+}
+
+function PositionsScreen() {
   const styles = useThemedStyles(createStyles);
 
   const { token } = useAuth();
@@ -477,6 +486,7 @@ export default function PositionsScreen() {
         void loadPendingOrders();
       }}
     >
+      <MarketSwitch />
       <View>
         <Eyebrow>LIVE FROM MT5</Eyebrow>
         <Title>All positions</Title>

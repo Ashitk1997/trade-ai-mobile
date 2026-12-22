@@ -40,6 +40,7 @@ export type OwnerCustomerRow = {
   email: string;
   role: string;
   suspended: boolean;
+  banReason?: string | null;
   planId: string | null;
   status: string | null;
   currentPeriodEnd: string | null;
@@ -49,7 +50,10 @@ export type OwnerCustomerRow = {
 };
 
 export type OwnerCustomerDetail = {
-  customer: { id: string; email: string; role: string; suspended: boolean; createdAt: string };
+  customer: {
+    id: string; email: string; role: string; suspended: boolean; createdAt: string;
+    banReason?: string | null; bannedAt?: string | null; banShowMessage?: boolean | null;
+  };
   subscription: {
     planId: string;
     status: string;

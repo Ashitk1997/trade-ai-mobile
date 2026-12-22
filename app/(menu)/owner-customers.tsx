@@ -104,7 +104,7 @@ export default function OwnerCustomersScreen() {
                 {row.role !== 'user' ? ` (${row.role})` : ''}
               </Text>
               <Text style={[styles.status, row.suspended || row.status === 'past_due' ? styles.bad : null]}>
-                {row.suspended ? 'Suspended' : statusLabel(row.status)}
+                {row.suspended ? 'Banned' : statusLabel(row.status)}
               </Text>
             </View>
             <Text style={styles.meta}>

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { Chips, Fact, Field, Notice, SectionTitle } from '@/components/OwnerUi';
@@ -20,6 +20,8 @@ export default function OwnerCustomerScreen() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
+  const [banReason, setBanReason] = useState('');
+  const [banShowMessage, setBanShowMessage] = useState(true);
   const [planId, setPlanId] = useState('');
   const [extendDays, setExtendDays] = useState('');
   const [mt5Limit, setMt5Limit] = useState('');
@@ -85,7 +87,7 @@ export default function OwnerCustomerScreen() {
       {d ? (
         <Hint>
           Joined {day(d.customer.createdAt)}
-          {d.customer.suspended ? ' · SUSPENDED' : ''}
+          {d.customer.suspended ? ' · BANNED' : ''}
         </Hint>
       ) : null}
       {error ? <Notice tone="error" text={error} /> : null}
@@ -214,23 +216,55 @@ export default function OwnerCustomerScreen() {
 
           <Card>
             <SectionTitle>Account</SectionTitle>
-            <PrimaryButton
-              variant={d.customer.suspended ? 'mint' : 'danger'}
-              label={d.customer.suspended ? 'Unsuspend' : 'Suspend'}
-              disabled={busy !== '' || d.customer.role === 'super_admin'}
-              loading={busy === 'suspend'}
-              onPress={() => {
-                const next = !d.customer.suspended;
-                const run = () =>
-                  void act(
-                    'suspend',
-                    () => ownerFetch(token, `/admin/users/${encodeURIComponent(d.customer.id)}/suspended`, { method: 'PATCH', body: { suspended: next } }),
-                    next ? 'Customer suspended.' : 'Customer unsuspended.',
-                  );
-                if (next) confirm('Suspend this customer?', 'They cannot sign in. Open positions are not closed.', run);
-                else run();
-              }}
-            />
+            {d.customer.suspended ? (
+              <>
+                <Fact label="Banned">{day(d.customer.bannedAt)} · signed out everywhere</Fact>
+                {d.customer.banReason ? <Fact label="Reason">{d.customer.banReason}</Fact> : null}
+                <Fact label="Blocked message">{d.customer.banShowMessage === false ? 'not shown' : 'shown'}</Fact>
+                <PrimaryButton
+                  variant="mint"
+                  label="Unban"
+                  disabled={busy !== ''}
+                  loading={busy === 'suspend'}
+                  onPress={() =>
+                    void act(
+                      'suspend',
+                      () => ownerFetch(token, `/admin/users/${encodeURIComponent(d.customer.id)}/suspended`, { method: 'PATCH', body: { suspended: false } }),
+                      'Customer unbanned. Nothing was switched back on.',
+                    )
+                  }
+                />
+              </>
+            ) : (
+              <>
+                <Hint>
+                  Ban: no sign-in, signed out of web and app within a minute, and every auto trade, alert, Telegram copy and push
+                  stopped. Open trades are left to their SL and target. The plan stays as it is.
+                </Hint>
+                <Field label="Reason (only you see it)" value={banReason} onChangeText={setBanReason} placeholder="e.g. payment fraud" maxLength={300} />
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchText}>Show &quot;Your account is blocked. Contact support.&quot; to the user</Text>
+                  <Switch value={banShowMessage} onValueChange={setBanShowMessage} />
+                </View>
+                <PrimaryButton
+                  variant="danger"
+                  label="Ban customer"
+                  disabled={busy !== '' || d.customer.role === 'super_admin'}
+                  loading={busy === 'suspend'}
+                  onPress={() =>
+                    confirm('Ban this customer?', 'They are signed out everywhere and everything they run is stopped.', () =>
+                      void act(
+                        'suspend',
+                        () => ownerFetch(token, `/admin/users/${encodeURIComponent(d.customer.id)}/suspended`, {
+                          method: 'PATCH', body: { suspended: true, reason: banReason.trim() || undefined, showMessage: banShowMessage },
+                        }),
+                        'Customer banned.',
+                      ),
+                    )
+                  }
+                />
+              </>
+            )}
           </Card>
 
           <Card>
@@ -289,6 +323,8 @@ export default function OwnerCustomerScreen() {
 function createStyles(theme: ThemeColors) {
   return StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+    switchText: { flex: 1, color: theme.text, fontSize: 12, lineHeight: 17 },
     small: { color: theme.quiet, fontSize: 11 },
     addon: { color: theme.text, fontSize: 13, flex: 1 },
     line: { color: theme.muted, fontSize: 12, lineHeight: 18 },

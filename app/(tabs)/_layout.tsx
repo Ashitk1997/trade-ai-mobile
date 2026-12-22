@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { NotificationsBell } from '@/components/NotificationsBell';
 import { SCREEN_FEATURE, usePlanAccess, type PlanFeature } from '@/lib/plan-access';
+import { setMarket, useMarket, useMarketMode } from '@/lib/market-choice';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
 
@@ -116,6 +117,9 @@ const ownerSection: { title: string; links: DrawerLink[] } = {
     },
   ],
 };
+
+/** Forex links outside the Forex Market section, hidden with an India-only plan. */
+const FOREX_ONLY_LINKS = new Set(['Economic news']);
 
 function linkFeature(link: DrawerLink): PlanFeature | undefined {
   return link.target.kind === 'tab' ? SCREEN_FEATURE[link.target.screen] : SCREEN_FEATURE[link.target.route];
@@ -327,9 +331,14 @@ function PremiumTabBar({
   navigateToTab,
   bottomInset,
   isLocked,
-}: BottomTabBarProps & { bottomInset: number; isLocked: (screen: TabScreenName) => boolean }) {
+  isHidden,
+}: BottomTabBarProps & {
+  bottomInset: number;
+  isLocked: (screen: TabScreenName) => boolean;
+  isHidden: (screen: TabScreenName) => boolean;
+}) {
   const { colors } = useAppTheme();
-  const routes = state.routes.filter((route) => isTabScreen(route.name));
+  const routes = state.routes.filter((route) => isTabScreen(route.name) && !isHidden(route.name));
   const activeKey = state.routes[state.index]?.key;
   const activeIndex = Math.max(0, routes.findIndex((route) => route.key === activeKey));
   const [rowWidth, setRowWidth] = useState(0);
@@ -437,12 +446,19 @@ export default function TabLayout() {
   const { user, signOut } = useAuth();
   const { colors } = useAppTheme();
   const access = usePlanAccess();
+  const market = useMarket();
+  /** India-only plan: no Multi tab, no Forex menu, no forex news. */
+  const indiaOnly = useMarketMode() === 'india';
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const pathname = usePathname();
   const initial = (user?.email ?? '?').trim().charAt(0).toUpperCase() || '?';
-  const sections = user?.role === 'super_admin' ? [ownerSection, ...drawerSections] : drawerSections;
+  const sections = (user?.role === 'super_admin' ? [ownerSection, ...drawerSections] : drawerSections)
+    .filter((section) => !indiaOnly || section.title !== 'Forex Market')
+    .map((section) => (indiaOnly ? { ...section, links: section.links.filter((link) => !FOREX_ONLY_LINKS.has(link.label)) } : section));
   /** Tab press guard: a tab outside the plan opens the Plan screen instead (the API enforces too). */
   const lockedTab = (screen: TabScreenName) => {
+    // On India the Auto and Strategy tabs show the India screens, which offer their own plan.
+    if (market === 'india' && (screen === 'auto-trade' || screen === 'strategies')) return undefined;
     const feature = SCREEN_FEATURE[screen];
     return feature && !access.allows(feature) ? feature : undefined;
   };
@@ -476,6 +492,8 @@ export default function TabLayout() {
           return;
         }
         if (link.target.kind === 'tab') {
+          // The menu's tab links are the Forex screens; the India ones are menu links.
+          if (link.target.screen !== 'dashboard' && link.target.screen !== 'manual-trade') setMarket('forex');
           router.navigate(`/(tabs)/${link.target.screen}`);
         } else {
           router.push(link.target.route);
@@ -490,7 +508,14 @@ export default function TabLayout() {
       <Tabs
         backBehavior="initialRoute"
         safeAreaInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
-        tabBar={(props) => <PremiumTabBar {...props} bottomInset={safeBottom} isLocked={(screen) => Boolean(lockedTab(screen))} />}
+        tabBar={(props) => (
+          <PremiumTabBar
+            {...props}
+            bottomInset={safeBottom}
+            isLocked={(screen) => Boolean(lockedTab(screen))}
+            isHidden={(screen) => indiaOnly && screen === 'manual-trade'}
+          />
+        )}
         screenOptions={{
           headerStyle: [styles.header, { backgroundColor: colors.bg }],
           headerShadowVisible: false,

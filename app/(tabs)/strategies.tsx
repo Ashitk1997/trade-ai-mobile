@@ -3,6 +3,9 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { MarketSwitch } from '@/components/MarketSwitch';
+import IndiaStrategiesScreen from '@/app/(menu)/india-strategies';
+import { useMarket } from '@/lib/market-choice';
 import { useAuth } from '@/context/AuthContext';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { apiFetch } from '@/lib/api';
@@ -30,7 +33,13 @@ type BrokerAccount = {
   connectionStatus?: string;
 };
 
-export default function StrategiesScreen() {
+/** Forex strategies or India strategy alerts, by the Forex | India switch. */
+export default function StrategiesTab() {
+  const market = useMarket();
+  return market === 'india' ? <IndiaStrategiesScreen header={<MarketSwitch alerts />} /> : <StrategiesScreen />;
+}
+
+function StrategiesScreen() {
   const styles = useThemedStyles(createStyles);
 
   const { token } = useAuth();
@@ -118,6 +127,7 @@ export default function StrategiesScreen() {
 
   return (
     <Screen scroll>
+      <MarketSwitch />
       <Eyebrow>STRATEGY</Eyebrow>
       <Title>Strategy control</Title>
       <Hint>Each broker account keeps its own strategy. Use Auto tab to run MT5; Telegram tab to start or stop alerts only.</Hint>

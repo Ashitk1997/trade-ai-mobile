@@ -8,10 +8,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
 
 import { apiFetch, ApiError } from '@/lib/api';
 
 const TOKEN_KEY = 'tradeai_access_token';
+/** Same text as the API's account-block.ts. */
+export const BLOCKED_MESSAGE = 'Your account is blocked. Contact support.';
+const SESSION_CHECK_MS = 30_000;
 
 /** `email` is the account's contact: its email, or its mobile number when it signed up without an email. */
 export type AuthUser = { id: string; email: string; phone?: string | null; role: 'user' | 'admin' | 'super_admin' };
@@ -26,6 +30,9 @@ type AuthContextValue = {
   register: (input: { email?: string; phone?: string; password: string }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Why the app signed out by itself (the blocked message after a ban); empty otherwise. Shown once on the login screen. */
+  notice: string;
+  clearNotice: () => void;
   /** Use a token the API issued after an account change (e.g. a new email). */
   adoptToken: (accessToken: string) => Promise<void>;
 };
@@ -36,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
+  const clearNotice = useCallback(() => setNotice(''), []);
 
   const refreshUser = useCallback(async () => {
     const stored = await SecureStore.getItemAsync(TOKEN_KEY);
@@ -59,12 +68,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           row.role === 'super_admin' ? 'super_admin' : row.role === 'admin' ? 'admin' : 'user',
       });
       setToken(stored);
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.message === BLOCKED_MESSAGE) setNotice(BLOCKED_MESSAGE);
       await SecureStore.deleteItemAsync(TOKEN_KEY);
       setUser(null);
       setToken(null);
     }
   }, []);
+
+  // A ban (or an ended session) signs the app out within a minute: checked every 30 s while the app is open and
+  // when it comes back to the front. Only a refusal (401) signs out; no network keeps the session.
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    const check = async () => {
+      if (!active || AppState.currentState !== 'active') return;
+      try {
+        await apiFetch('/auth/me', { token, skipLoader: true });
+      } catch (error) {
+        if (!active || !(error instanceof ApiError) || error.status !== 401) return;
+        await SecureStore.deleteItemAsync(TOKEN_KEY);
+        setNotice(error.message === BLOCKED_MESSAGE ? BLOCKED_MESSAGE : '');
+        setUser(null);
+        setToken(null);
+      }
+    };
+    const timer = setInterval(() => void check(), SESSION_CHECK_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void check();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [token]);
 
   useEffect(() => {
     void (async () => {
@@ -119,8 +157,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, loading, signIn, register, signOut, refreshUser, adoptToken }),
-    [user, token, loading, signIn, register, signOut, refreshUser, adoptToken],
+    () => ({ user, token, loading, signIn, register, signOut, refreshUser, adoptToken, notice, clearNotice }),
+    [user, token, loading, signIn, register, signOut, refreshUser, adoptToken, notice, clearNotice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

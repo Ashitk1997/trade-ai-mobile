@@ -1,5 +1,6 @@
-import * as Speech from 'expo-speech';
+import { AppState } from 'react-native';
 
+import { getApiBaseUrl } from '@/lib/config';
 import { pickDeviceTtsLang, speakDeviceLine } from '@/lib/notification-tts-device';
 
 let lastSpokenKey = '';
@@ -11,11 +12,23 @@ export type SpeakPushOptions = {
   voiceUrl?: string;
 };
 
-const voiceMp3Enabled = () => process.env.EXPO_PUBLIC_VOICE_MP3 === '1';
+/** The server's MP3 (same voice as the web) is played unless EXPO_PUBLIC_VOICE_MP3=0. */
+const voiceMp3Enabled = () => process.env.EXPO_PUBLIC_VOICE_MP3 !== '0';
+
+const VOICE_CLIP = /\/notifications\/voice\/([a-f0-9-]+)/i;
 
 /**
- * Push voice — b3-stable path uses device TTS (ttsText / title+body).
- * API still sends voiceUrl for web; optional MP3 when EXPO_PUBLIC_VOICE_MP3=1.
+ * The clip from this app's own API: the server may build the link with its local address (127.0.0.1), which a phone
+ * cannot open. The web does the same through its proxy.
+ */
+function clipUrl(voiceUrl: string): string {
+  const id = voiceUrl.match(VOICE_CLIP)?.[1];
+  return id ? `${getApiBaseUrl()}/notifications/voice/${id}` : voiceUrl;
+}
+
+/**
+ * Push voice: the server's MP3 (the web's voice, so Marathi sounds right) while the app is open; otherwise, or when
+ * it does not play, the phone's text-to-speech (Marathi, or Hindi when the phone has no Marathi voice).
  */
 export function speakPushNotification(
   title: string,
@@ -39,9 +52,10 @@ export function speakPushNotification(
   const lang = pickDeviceTtsLang(fallbackText, options?.ttsLang);
 
   const voiceUrl = options?.voiceUrl?.trim();
-  if (voiceUrl && voiceMp3Enabled()) {
+  // Closed or in the background the MP3 may not play; the phone's voice speaks there.
+  if (voiceUrl && voiceMp3Enabled() && AppState.currentState === 'active') {
     void import('@/lib/push-voice-playback')
-      .then((mod) => mod.playPushVoiceUrl(voiceUrl))
+      .then((mod) => mod.playPushVoiceUrl(clipUrl(voiceUrl)))
       .then((ok) => {
         if (!ok && fallbackText) speakDeviceLine(fallbackText, lang);
       })

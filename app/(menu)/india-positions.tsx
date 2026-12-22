@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
@@ -44,7 +44,8 @@ const signedPts = (value?: number) => (value === undefined ? '—' : `${value > 
 const clockText = (at: Date) => at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** Indian market → Positions, laid out like a broker's: open, closed today and waiting, with capital and charges. */
-export default function IndiaPositionsScreen() {
+/** `header`: shown first (the Forex | India switch when this screen is in the Positions tab). */
+export default function IndiaPositionsScreen({ header }: { header?: ReactNode } = {}) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
   const { token } = useAuth();
@@ -143,6 +144,7 @@ export default function IndiaPositionsScreen() {
   if (!data) {
     return (
       <Screen>
+        {header}
         {loadError ? <Text style={styles.error}>{loadError}</Text> : <ActivityIndicator color={colors.accent} style={styles.spinner} />}
       </Screen>
     );
@@ -158,6 +160,7 @@ export default function IndiaPositionsScreen() {
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={() => void refresh()}>
+      {header}
       {loadError ? <Text style={styles.error}>{loadError} Showing the last known data.</Text> : null}
       {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}

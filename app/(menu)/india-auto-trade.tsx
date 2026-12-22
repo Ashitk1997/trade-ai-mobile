@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
@@ -33,7 +33,8 @@ type AddMany = (rows: Combo[], trail: Record<string, unknown>, alerts: boolean) 
 /** Android reports the broker's return both as a link and as the browser result. Each id is used once. */
 const usedTokenIds = new Set<string>();
 
-export default function IndiaAutoTradeScreen() {
+/** `header`: shown first (the Forex | India switch when this screen is in the Auto tab). */
+export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } = {}) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
   const { token } = useAuth();
@@ -169,6 +170,7 @@ export default function IndiaAutoTradeScreen() {
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={() => void refresh()}>
+      {header}
       {loadError ? <Text style={styles.loss}>{loadError}{data ? ' Showing the last known data.' : ''}</Text> : null}
       {actionError ? <Text style={styles.loss} accessibilityLiveRegion="polite">{actionError}</Text> : null}
       {notice ? <Text style={styles.profit} accessibilityLiveRegion="polite">{notice}</Text> : null}

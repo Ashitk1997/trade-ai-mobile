@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/ui';
+import { IndiaPnlCard } from '@/components/IndiaPnlCard';
+import { useMarketMode } from '@/lib/market-choice';
 import { PositionsList, useOpenPositions } from '@/components/open-positions';
 import { StrategyPerformance } from '@/components/StrategyPerformance';
 import { useAuth } from '@/context/AuthContext';
@@ -14,6 +16,9 @@ import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 const alpha = (color: string, amount: number) => (/^#[0-9a-f]{6}$/i.test(color)
   ? color + Math.round(Math.min(1, Math.max(0, amount)) * 255).toString(16).padStart(2, '0') : 'transparent');
 
+/** Symbol of the account currency; forex accounts are in dollars unless the broker says otherwise. */
+const CURRENCY_SYMBOL: Record<string, string> = { USD: '$', USC: '¢', EUR: '€', GBP: '£', INR: '₹', JPY: '¥', AUD: 'A$', CAD: 'C$' };
+
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
@@ -23,7 +28,28 @@ type BrokerAccount = {
   connectionStatus: string;
 };
 
-export default function DashboardScreen() {
+/** Home: forex and India with both plans, India only with an India-only plan (no forex screens), else forex. */
+export default function DashboardTab() {
+  return useMarketMode() === 'india' ? <IndiaDashboard /> : <DashboardScreen />;
+}
+
+function IndiaDashboard() {
+  const { colors } = useAppTheme();
+  return (
+    <Screen scroll>
+      <View style={styles.header}>
+        <View style={styles.flex}>
+          <Text style={[styles.eyebrow, { color: colors.accent }]}>TRADING OVERVIEW</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Dashboard</Text>
+        </View>
+      </View>
+      <IndiaPnlCard />
+      <StrategyPerformance indiaOnly />
+    </Screen>
+  );
+}
+
+function DashboardScreen() {
   const { token } = useAuth();
   const { colors } = useAppTheme();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
@@ -85,7 +111,8 @@ export default function DashboardScreen() {
 
   const equity = accountId === 'all' ? summary?.totalEquity : selectedSummary?.totalEquity;
   const balance = accountId === 'all' ? summary?.totalBalance : selectedSummary?.totalBalance;
-  const currency = summary?.currency ?? selectedSummary?.currency ?? '';
+  const currency = (summary?.currency ?? selectedSummary?.currency ?? 'USD').toUpperCase();
+  const symbol = CURRENCY_SYMBOL[currency];
   const up = floating >= 0;
   const pnlColor = up ? colors.accent : colors.danger;
   /** Floating P/L as a share of the balance, when the balance is known. */
@@ -113,13 +140,13 @@ export default function DashboardScreen() {
         <View style={[styles.glowA, { backgroundColor: alpha(pnlColor, 0.14) }]} />
         <View style={[styles.glowB, { backgroundColor: alpha(colors.accent, 0.07) }]} />
         <Text style={[styles.heroLabel, { color: colors.muted }]}>
-          {accountId === 'all' ? 'TOTAL FLOATING P/L' : 'ACCOUNT FLOATING P/L'}
+          {accountId === 'all' ? 'FOREX · TOTAL FLOATING P/L' : 'FOREX · ACCOUNT FLOATING P/L'}
         </Text>
         <View style={styles.heroRow}>
           <Text style={[styles.heroValue, { color: pnlColor }]} numberOfLines={1} adjustsFontSizeToFit>
-            {up ? '+' : '−'}{money(Math.abs(floating))}
+            {up ? '+' : '−'}{symbol ?? ''}{money(Math.abs(floating))}
           </Text>
-          {currency ? <Text style={[styles.heroCurrency, { color: colors.muted }]}>{currency}</Text> : null}
+          {symbol ? null : <Text style={[styles.heroCurrency, { color: colors.muted }]}>{currency}</Text>}
         </View>
         {pnlPct !== undefined ? (
           <View style={[styles.pctChip, { backgroundColor: alpha(pnlColor, 0.14) }]}>
@@ -129,16 +156,18 @@ export default function DashboardScreen() {
         <View style={[styles.heroSplit, { borderTopColor: alpha(colors.line, 0.9) }]}>
           <View style={styles.flex}>
             <Text style={[styles.splitLabel, { color: colors.quiet }]}>Equity</Text>
-            <Text style={[styles.splitValue, { color: colors.text }]}>{money(equity)}</Text>
+            <Text style={[styles.splitValue, { color: colors.text }]}>{equity === undefined ? '—' : `${symbol ?? ''}${money(equity)}`}</Text>
           </View>
           <View style={[styles.splitDivider, { backgroundColor: colors.line }]} />
           <View style={styles.flex}>
             <Text style={[styles.splitLabel, { color: colors.quiet }]}>Balance</Text>
-            <Text style={[styles.splitValue, { color: colors.text }]}>{money(balance)}</Text>
+            <Text style={[styles.splitValue, { color: colors.text }]}>{balance === undefined ? '—' : `${symbol ?? ''}${money(balance)}`}</Text>
           </View>
         </View>
         {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
       </View>
+
+      <IndiaPnlCard />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsBar} contentContainerStyle={styles.chips}>
         {[{ id: 'all', label: `All accounts · ${accounts.length}`, connected: connectedAccounts.length > 0 },

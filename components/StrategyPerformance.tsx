@@ -36,7 +36,8 @@ const byResult = (a: Row, b: Row) =>
   (b.trades ? (b.pf ?? 99) : -1) - (a.trades ? (a.pf ?? 99) : -1) || b.winRate - a.winRate;
 
 /** Dashboard: backtest results of every India, forex candlestick and gold strategy, best first. */
-export function StrategyPerformance() {
+/** `indiaOnly`: India results only, without the market tabs (an India-only plan). */
+export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean } = {}) {
   const styles = useThemedStyles(createStyles);
   const { token } = useAuth();
   const access = usePlanAccess();
@@ -50,9 +51,10 @@ export function StrategyPerformance() {
     apiFetch<Performance>('/strategy-performance', { token, skipLoader: true })
       .then((body) => {
         setData(body);
-        if (!body.india?.rows.length && body.forex?.rows.length) setMarket('forex');
+        if (!indiaOnly && !body.india?.rows.length && body.forex?.rows.length) setMarket('forex');
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load strategy results.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const rows = useMemo<Row[]>(() => {
@@ -85,7 +87,7 @@ export function StrategyPerformance() {
         <Text style={styles.title}>Strategy results</Text>
       </View>
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(['india', 'forex', 'gold'] as Market[]).map((id) => (
+        {(indiaOnly ? [] : ['india', 'forex', 'gold'] as Market[]).map((id) => (
           <Pressable
             key={id} accessibilityRole="tab" accessibilityState={{ selected: market === id }}
             style={[styles.tab, market === id && styles.tabOn]} onPress={() => { setMarket(id); setAll(false); }}

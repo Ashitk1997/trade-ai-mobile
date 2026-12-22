@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { AccentColorPicker } from '@/components/AccentColorPicker';
 import { MySymbolsCard } from '@/components/MySymbolsCard';
 import { ProfileDetailsCard } from '@/components/ProfileDetailsCard';
 import { Card, Eyebrow, PrimaryButton, Screen, Title } from '@/components/ui';
@@ -29,11 +30,6 @@ export default function ProfileScreen() {
   const { preset, mode, appearance, customAccent, setPreset, setMode, setCustomAccent, colors } = useAppTheme();
   const [saving, setSaving] = useState(false);
   const { lang, setLang } = useAppLanguage();
-  const [accentDraft, setAccentDraft] = useState(customAccent ?? '');
-
-  useEffect(() => {
-    setAccentDraft(customAccent ?? '');
-  }, [customAccent]);
 
   async function chooseTheme(next: ThemePreset) {
     setSaving(true);
@@ -47,10 +43,9 @@ export default function ProfileScreen() {
     setSaving(false);
   }
 
-  async function saveCustomAccent() {
+  async function saveCustomAccent(hex: string | null) {
     setSaving(true);
-    const trimmed = accentDraft.trim();
-    await setCustomAccent(/^#[0-9A-Fa-f]{6}$/.test(trimmed) ? trimmed : null);
+    await setCustomAccent(hex);
     setSaving(false);
   }
 
@@ -141,18 +136,9 @@ export default function ProfileScreen() {
       </Card>
 
       <Card>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Custom accent</Text>
-        <Text style={[styles.help, { color: colors.muted }]}>Optional hex accent (e.g. #78d7ae). Clears when invalid.</Text>
-        <TextInput
-          value={accentDraft}
-          onChangeText={setAccentDraft}
-          placeholder="#78d7ae"
-          placeholderTextColor={colors.quiet}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={[styles.input, { borderColor: colors.line, color: colors.text, backgroundColor: colors.bg }]}
-        />
-        <PrimaryButton label="Apply accent" variant="mint" onPress={() => void saveCustomAccent()} disabled={saving} />
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Accent colour</Text>
+        <Text style={[styles.help, { color: colors.muted }]}>Tap a colour, or drag the bars. Theme colour goes back to the theme&apos;s own.</Text>
+        <AccentColorPicker value={customAccent} onChange={(hex) => void saveCustomAccent(hex)} disabled={saving} />
       </Card>
 
       <PrimaryButton label="Sign out" variant="danger" onPress={() => void signOut()} />
@@ -175,14 +161,5 @@ function createStyles(theme: ThemeColors) {
     swatch: { width: 14, height: 14, borderRadius: 7 },
     presetText: { flex: 1, gap: 2 },
     presetTitle: { fontSize: 12, fontWeight: '700' },
-    input: {
-      borderWidth: 1,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      fontSize: 14,
-      marginTop: 6,
-      marginBottom: 8,
-    },
   });
 }

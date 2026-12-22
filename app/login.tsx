@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -30,7 +30,7 @@ export default function LoginScreen() {
 
   const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const { signIn, register } = useAuth();
+  const { signIn, register, notice, clearNotice } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   /** Login: email or mobile number. Create account: email (optional when a mobile number is given). */
   const [email, setEmail] = useState('');
@@ -40,6 +40,13 @@ export default function LoginScreen() {
   const [focused, setFocused] = useState<'email' | 'phone' | 'password' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // The app signed itself out (a ban with the message shown): say why, once.
+  useEffect(() => {
+    if (!notice) return;
+    setError(notice);
+    clearNotice();
+  }, [notice, clearNotice]);
 
   const isRegister = mode === 'register';
   const canSubmit = Boolean((isRegister ? email.trim() || phone.trim() : email.trim()) && password) && !busy;

@@ -10,7 +10,7 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { day, inr, money, ownerFetch, type OwnerOverview } from '@/lib/owner';
 
 const SECTIONS: Array<{ label: string; hint: string; href: Href }> = [
-  { label: 'Customers', hint: 'Plans, add-ons, limits, suspend', href: '/(menu)/owner-customers' },
+  { label: 'Customers', hint: 'Plans, add-ons, limits, ban', href: '/(menu)/owner-customers' },
   { label: 'Plans & access', hint: 'Prices, features, visibility', href: '/(menu)/owner-plans' },
   { label: 'UPI payments', hint: 'Approve or reject', href: '/(menu)/owner-payments' },
   { label: 'MRPC cost', hint: 'Wallet and usage by customer', href: '/(menu)/owner-mrpc' },
@@ -80,7 +80,7 @@ export default function OwnerDashboardScreen() {
       {data ? (
         <>
           <MetricGrid>
-            <Metric label="Customers" value={data.customers.total} hint={`${data.customers.suspended} suspended`} />
+            <Metric label="Customers" value={data.customers.total} hint={`${data.customers.suspended} banned`} />
             <Metric label="Active" value={data.customers.byStatus.active ?? 0} hint={`${data.customers.byStatus.trialing ?? 0} on trial`} />
             <Metric label="Expired" value={data.customers.byStatus.past_due ?? 0} hint="renewal needed" warn={(data.customers.byStatus.past_due ?? 0) > 0} />
             <Metric label="Revenue (month)" value={inr(data.revenue.thisMonth.amountInr)} hint={`${data.revenue.thisMonth.payments} UPI · last ${inr(data.revenue.lastMonth.amountInr)}`} />

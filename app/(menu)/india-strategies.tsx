@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { IndiaDailyReport } from '@/components/IndiaDailyReport';
@@ -31,7 +31,8 @@ const SAMPLE_DONE = 'Sample messages sent. Check Telegram (they arrive about one
 const num = (value?: number) => (value === undefined ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: 2 }));
 
 /** India Index Strategies: every India index strategy, with Telegram alerts for setup, entry, TP1 and exit. */
-export default function IndiaStrategiesScreen() {
+/** `header`: shown first (the Forex | India switch when this screen is in the Strategy tab). */
+export default function IndiaStrategiesScreen({ header }: { header?: ReactNode } = {}) {
   const styles = useThemedStyles(createStyles);
   const { token } = useAuth();
   const [data, setData] = useState<AlertsOverview | null>(null);
@@ -134,6 +135,7 @@ export default function IndiaStrategiesScreen() {
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={() => void refresh()}>
+      {header}
       {loadError ? <Text style={styles.loss}>{loadError}{data ? ' Showing the last known data.' : ''}</Text> : null}
       {actionError ? <Text style={styles.loss} accessibilityLiveRegion="polite">{actionError}</Text> : null}
       {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text> : null}

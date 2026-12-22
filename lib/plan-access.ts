@@ -55,6 +55,8 @@ export type PlanAccess = {
   indiaOpen: boolean;
   /** India auto trade is sold separately, so it is locked without a paid plan also when plans are not enforced. */
   indiaLocked: boolean;
+  /** Only what a running paid plan or add-on grants (not the free trial). */
+  paidFeatures: PlanFeature[];
   /** True when the feature is usable (always true until loaded, when not enforced, or for super admin). */
   allows: (feature: PlanFeature | undefined) => boolean;
 };
@@ -120,6 +122,7 @@ export function usePlanAccess(): PlanAccess {
     features,
     indiaOpen: Boolean(data?.indiaOpen),
     indiaLocked: Boolean(data?.paidFeatures && !data.paidFeatures.includes('india_auto_trade')),
+    paidFeatures: data?.paidFeatures ?? [],
     allows: (feature) => !feature || !enforced || features.includes(feature),
   };
 }
