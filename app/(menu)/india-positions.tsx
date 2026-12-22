@@ -500,7 +500,7 @@ function ClosedHistory({ filter, closedToday, token }: { filter: PositionFilter;
       ) : null}
 
       {!history ? (
-        <ActivityIndicator color={colors.accent} style={styles.spinner} />
+        error ? null : <ActivityIndicator color={colors.accent} style={styles.spinner} />
       ) : rows.length === 0 ? (
         <Empty text={range === 'TODAY' ? 'No India position closed today' : 'No closed India position for these filters'} filter={filter} />
       ) : (
