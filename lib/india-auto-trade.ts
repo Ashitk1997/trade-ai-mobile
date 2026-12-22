@@ -190,6 +190,11 @@ export type IndiaPosition = {
   lastPrice?: number;
   points?: number;
   pnl?: number;
+  /** Premium paid for the whole quantity bought. */
+  capital?: number;
+  /** Estimated brokerage and taxes, the sale counted at the price now. */
+  charges?: number;
+  netPnl?: number;
   spotEntry: number;
   spotStop: number;
   spotTarget1?: number;
@@ -212,10 +217,58 @@ export type IndiaWaiting = {
   spotStop: number;
   spotTarget: number;
   lots: number;
+  /** Estimated option price at the entry, and the capital it would need; missing without an estimate. */
+  premium?: number;
+  capital?: number;
 };
+export type IndiaClosedPosition = {
+  id: string;
+  mode: 'PAPER' | 'LIVE';
+  strategyName: string;
+  underlying: string;
+  timeframe: number;
+  side: 'BUY' | 'SELL';
+  contract: string;
+  lots: number;
+  quantity?: number;
+  entryPrice?: number;
+  exitPrice?: number;
+  target1Done: boolean;
+  points?: number;
+  pnl?: number;
+  capital?: number;
+  charges?: number;
+  netPnl?: number;
+  exitReason?: string;
+  entryAt?: string;
+  exitAt?: string;
+};
+export type PositionTotals = { pnl: number; charges: number; netPnl: number; capital: number };
 export type IndiaPositions = {
   open: IndiaPosition[];
+  closed: IndiaClosedPosition[];
   waiting: IndiaWaiting[];
-  summary: { open: number; profitable: number; losing: number; pnl: number; paperPnl: number; livePnl: number };
+  summary: {
+    open: number; closed: number; waiting: number; profitable: number; losing: number;
+    pnl: number; paperPnl: number; livePnl: number;
+    openTotals: PositionTotals; closedTotals: PositionTotals;
+    day: { pnl: number; charges: number; netPnl: number };
+  };
 };
 export type PositionFilter = 'ALL' | 'PAPER' | 'LIVE';
+
+export type HistoryTotals = { trades: number; wins: number; pnl: number; charges: number; netPnl: number };
+export type IndiaPositionHistory = {
+  from: string;
+  to: string;
+  /** Oldest day the history goes back to (a year). */
+  oldest: string;
+  page: number;
+  pages: number;
+  total: number;
+  rows: Array<IndiaClosedPosition & { tradingDay: string }>;
+  days: Array<HistoryTotals & { day: string }>;
+  summary: HistoryTotals & { winRate: number };
+  strategies: Array<{ id: string; name: string }>;
+};
+export type HistoryResult = 'ALL' | 'PROFIT' | 'LOSS';

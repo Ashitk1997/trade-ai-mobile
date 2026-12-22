@@ -1,17 +1,18 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
-import { alpha, Badge, EmptyBox, HeroCard, Kicker, SectionTitle, StatTile } from '@/components/IndiaUi';
+import { alpha, Badge, EmptyBox, HeroCard, Kicker, StatTile } from '@/components/IndiaUi';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
-  indiaFetch, istTime, rupees, type IndiaPosition, type IndiaPositions, type PositionFilter,
+  indiaFetch, istTime, rupees, type HistoryResult, type IndiaClosedPosition, type IndiaPosition, type IndiaPositionHistory,
+  type IndiaPositions, type PositionFilter,
 } from '@/lib/india-auto-trade';
 
 /** The engine prices open trades every second; with nothing open, a slower refresh is enough. */
@@ -24,14 +25,25 @@ const FILTERS: Array<{ id: PositionFilter; label: string }> = [
 ];
 
 type Which = 'PROFIT' | 'LOSS';
+type Tab = 'OPEN' | 'CLOSED' | 'WAITING';
 
-const pnlOf = (row: IndiaPosition) => row.pnl ?? 0;
+const EXIT_LABEL: Record<string, string> = {
+  TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost (SL at entry)', TRAILING_STOP: 'Trailing stop',
+  SQUARE_OFF: '3:15 square-off', LATE_SQUARE_OFF: 'Late square-off', MANUAL: 'Closed by you', DAILY_LOSS_LIMIT: 'Daily loss limit',
+  BROKER_STOP: 'Broker stop', SESSION_END: 'Session end', STOPPED: 'Strategy stopped', PLAN_ENDED: 'Plan ended',
+};
+
+const pnlOf = (row: { pnl?: number }) => row.pnl ?? 0;
+const money = (value?: number) => (value === undefined ? '—' : `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`);
+const round2 = (value: number) => Math.round(value * 100) / 100;
+const sum = <T,>(rows: T[], pick: (row: T) => number | undefined) => round2(rows.reduce((total, row) => total + (pick(row) ?? 0), 0));
+const chargesText = (charges?: number, net?: number) => `Brokerage −${charges === undefined ? '—' : rupees(charges)} · Net ${net === undefined ? '—' : rupees(net)}`;
 const matches = (row: { mode: string }, filter: PositionFilter) => filter === 'ALL' || row.mode === filter;
 const num = (value?: number) => (value === undefined ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: 2 }));
 const signedPts = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)} pts`);
 const clockText = (at: Date) => at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-/** Indian market → Positions: every open India trade with its profit or loss now, and close-all buttons. */
+/** Indian market → Positions, laid out like a broker's: open, closed today and waiting, with capital and charges. */
 export default function IndiaPositionsScreen() {
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
@@ -43,6 +55,7 @@ export default function IndiaPositionsScreen() {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PositionFilter>('ALL');
+  const [tab, setTab] = useState<Tab>('OPEN');
   const [confirm, setConfirm] = useState<Which | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   /** Read by the poll loop, so it can speed up as soon as a position opens. */
@@ -79,11 +92,18 @@ export default function IndiaPositionsScreen() {
   );
 
   const open = useMemo(() => (data?.open ?? []).filter((row) => matches(row, filter)), [data, filter]);
+  const closed = useMemo(() => (data?.closed ?? []).filter((row) => matches(row, filter)), [data, filter]);
   const waiting = useMemo(() => (data?.waiting ?? []).filter((row) => matches(row, filter)), [data, filter]);
   const ready = open.filter((row) => !row.closing);
   const profitable = ready.filter((row) => pnlOf(row) > 0);
   const losing = ready.filter((row) => pnlOf(row) < 0);
-  const total = Math.round(open.reduce((sum, row) => sum + pnlOf(row), 0) * 100) / 100;
+  // Today = open now + closed today, on the chosen paper/live filter.
+  const openPnl = sum(open, (row) => row.pnl);
+  const closedPnl = sum(closed, (row) => row.pnl);
+  const charges = round2(sum(open, (row) => row.charges) + sum(closed, (row) => row.charges));
+  const gross = round2(openPnl + closedPnl);
+  const net = round2(gross - charges);
+  const capitalInUse = sum(open, (row) => row.capital);
   const toneOf = (value: number) => ({ color: value > 0 ? colors.accent : value < 0 ? colors.danger : colors.text });
 
   async function run(task: () => Promise<string>) {
@@ -130,6 +150,11 @@ export default function IndiaPositionsScreen() {
 
   const pending = confirm === 'PROFIT' ? profitable : losing;
   const pendingLive = pending.filter((row) => row.mode === 'LIVE').length;
+  const tabs: Array<{ id: Tab; label: string; count: number }> = [
+    { id: 'OPEN', label: 'Open', count: open.length },
+    { id: 'CLOSED', label: 'Closed', count: closed.length },
+    { id: 'WAITING', label: 'Waiting', count: waiting.length },
+  ];
 
   return (
     <Screen scroll refreshing={refreshing} onRefresh={() => void refresh()}>
@@ -138,20 +163,39 @@ export default function IndiaPositionsScreen() {
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
       <HeroCard>
-        <Kicker live={open.length > 0}>{`${open.length ? 'LIVE · ' : ''}OPEN P&L${filter === 'ALL' ? '' : ` · ${filter}`}`}</Kicker>
-        <LivePnl value={total} style={styles.total} />
-        <Text style={styles.muted}>
-          {open.length} open · {waiting.length} waiting{updatedAt ? ` · updated ${clockText(updatedAt)}` : ''}
+        <Kicker live={open.length > 0}>{`${open.length ? 'LIVE · ' : ''}TODAY'S NET P&L${filter === 'ALL' ? '' : ` · ${filter}`}`}</Kicker>
+        <LivePnl value={net} style={styles.total} />
+        <Text style={styles.breakup}>
+          Gross <Text style={[styles.breakupNum, toneOf(gross)]}>{rupees(gross)}</Text>
+          {'  ·  '}Brokerage & taxes <Text style={[styles.breakupNum, { color: colors.danger }]}>−{rupees(charges)}</Text>
         </Text>
+        <Text style={styles.muted}>Est. charges at today's rates{updatedAt ? ` · updated ${clockText(updatedAt)}` : ''}</Text>
         <View style={styles.tiles}>
-          <StatTile label="Profitable" value={String(profitable.length)} valueStyle={{ color: colors.accent }} />
-          <StatTile label="Losing" value={String(losing.length)} valueStyle={{ color: colors.danger }} />
+          <StatTile label="Unrealised" value={rupees(openPnl)} valueStyle={toneOf(openPnl)} />
+          <StatTile label="Realised" value={rupees(closedPnl)} valueStyle={toneOf(closedPnl)} />
         </View>
         <View style={styles.tiles}>
-          <StatTile label="Paper P&L" value={rupees(data.summary.paperPnl)} valueStyle={toneOf(data.summary.paperPnl)} />
-          <StatTile label="Live P&L" value={rupees(data.summary.livePnl)} valueStyle={toneOf(data.summary.livePnl)} />
+          <StatTile label="Capital in use" value={money(capitalInUse)} />
+          <StatTile label="Profit · Loss" value={`${profitable.length} · ${losing.length}`} />
         </View>
       </HeroCard>
+
+      <View style={styles.tabs}>
+        {tabs.map((item) => {
+          const on = tab === item.id;
+          return (
+            <Pressable
+              key={item.id} accessibilityRole="tab" accessibilityState={{ selected: on }}
+              onPress={() => setTab(item.id)} style={[styles.tab, on && styles.tabOn]}
+            >
+              <Text style={[styles.tabText, on && styles.tabTextOn]} numberOfLines={1}>{item.label}</Text>
+              <View style={[styles.tabCount, on && styles.tabCountOn]}>
+                <Text style={[styles.tabCountText, on && styles.tabTextOn]}>{item.count}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <View style={styles.filter}>
         {FILTERS.map((item) => {
@@ -167,75 +211,78 @@ export default function IndiaPositionsScreen() {
         })}
       </View>
 
-      <CloseButton
-        label="Close all profitable positions" count={profitable.length} color={colors.accent}
-        icon={{ ios: 'arrow.up.right', android: 'trending_up', web: 'trending_up' }}
-        disabled={busy || !profitable.length} onPress={() => setConfirm('PROFIT')}
-      />
-      <CloseButton
-        label="Close all losing positions" count={losing.length} color={colors.danger}
-        icon={{ ios: 'arrow.down.right', android: 'trending_down', web: 'trending_down' }}
-        disabled={busy || !losing.length} onPress={() => setConfirm('LOSS')}
-      />
-
-      <SectionTitle title="Open positions" count={open.length} />
-      {open.length === 0 ? (
+      {tab === 'OPEN' ? (
         <>
-          <EmptyBox>{`No open India position${filter === 'ALL' ? '' : ` on ${filter.toLowerCase()}`}.`}</EmptyBox>
-          <PrimaryButton label="Open auto trade" variant="ghost" onPress={() => router.push('/(menu)/india-auto-trade')} />
-        </>
-      ) : (
-        open.map((row) => {
-          const pnl = pnlOf(row);
-          const edge = pnl > 0 ? colors.accent : pnl < 0 ? colors.danger : colors.line;
-          return (
-            <View key={row.id} style={[styles.row, { borderLeftColor: edge }]}>
-              <View style={styles.rowTop}>
-                <View style={styles.rowName}>
-                  <Text style={[styles.contract, { color: row.contract.endsWith('PE') ? colors.danger : colors.accent }]}>{row.contract}</Text>
-                  <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
+          <CloseButton
+            label="Close all profitable positions" count={profitable.length} color={colors.accent}
+            icon={{ ios: 'arrow.up.right', android: 'trending_up', web: 'trending_up' }}
+            disabled={busy || !profitable.length} onPress={() => setConfirm('PROFIT')}
+          />
+          <CloseButton
+            label="Close all losing positions" count={losing.length} color={colors.danger}
+            icon={{ ios: 'arrow.down.right', android: 'trending_down', web: 'trending_down' }}
+            disabled={busy || !losing.length} onPress={() => setConfirm('LOSS')}
+          />
+          {open.length === 0 ? <Empty text="No open India position" filter={filter} /> : open.map((row) => {
+            const pnl = pnlOf(row);
+            const edge = pnl > 0 ? colors.accent : pnl < 0 ? colors.danger : colors.line;
+            return (
+              <View key={row.id} style={[styles.row, { borderLeftColor: edge }]}>
+                <View style={styles.rowTop}>
+                  <View style={styles.rowName}>
+                    <Text style={[styles.contract, { color: row.contract.endsWith('PE') ? colors.danger : colors.accent }]}>{row.contract}</Text>
+                    <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
+                  </View>
+                  <LivePnl value={row.pnl} style={styles.pnl} />
                 </View>
-                <LivePnl value={row.pnl} style={styles.pnl} />
+                <Text style={styles.muted}>{row.strategyName} · {row.timeframe}m · {istTime(row.entryAt)}</Text>
+                <View style={styles.facts}>
+                  <Fact label="Avg → LTP" value={`₹${num(row.entryPrice)} → ₹${num(row.lastPrice)}`} />
+                  <Fact label="Capital" value={money(row.capital)} />
+                </View>
+                <View style={styles.facts}>
+                  <Fact label="Points" value={signedPts(row.points)} color={toneOf(row.points ?? 0).color} />
+                  <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'} · ${row.quantity ?? '—'}`} />
+                </View>
+                <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}</Text>
+                <Text style={styles.levels}>
+                  Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · TP {num(row.spotTarget)} · Now {num(row.lastSpot)}
+                </Text>
+                {row.liveError ? <Text style={styles.error}>{row.liveError}</Text> : null}
+                <Pressable
+                  accessibilityRole="button" accessibilityLabel={`Close ${row.contract}`}
+                  disabled={busy || row.closing} onPress={() => void closeOne(row)}
+                  style={({ pressed }) => [styles.closeOne, (busy || row.closing) && styles.disabled, pressed && styles.pressed]}
+                >
+                  <Text style={styles.closeOneText}>{row.closing ? 'Closing…' : 'Close'}</Text>
+                </Pressable>
               </View>
-              <Text style={styles.muted}>{row.strategyName} · {row.timeframe}m · {istTime(row.entryAt)}</Text>
-              <View style={styles.facts}>
-                <Fact label="Buy → Now" value={`₹${num(row.entryPrice)} → ₹${num(row.lastPrice)}`} />
-                <Fact label="Points" value={signedPts(row.points)} color={toneOf(row.points ?? 0).color} />
-                <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'} · ${row.quantity ?? '—'}`} />
-              </View>
-              <Text style={styles.levels}>
-                Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · TP {num(row.spotTarget)} · Now {num(row.lastSpot)}
-              </Text>
-              {row.liveError ? <Text style={styles.error}>{row.liveError}</Text> : null}
-              <Pressable
-                accessibilityRole="button" accessibilityLabel={`Close ${row.contract}`}
-                disabled={busy || row.closing} onPress={() => void closeOne(row)}
-                style={({ pressed }) => [styles.closeOne, (busy || row.closing) && styles.disabled, pressed && styles.pressed]}
-              >
-                <Text style={styles.closeOneText}>{row.closing ? 'Closing…' : 'Close'}</Text>
-              </Pressable>
-            </View>
-          );
-        })
-      )}
-
-      {waiting.length ? (
+            );
+          })}
+        </>
+      ) : tab === 'CLOSED' ? (
+        <ClosedHistory filter={filter} closedToday={data.summary.closed} token={token} />
+      ) : waiting.length === 0 ? <Empty text="No setup waiting for entry" filter={filter} /> : (
         <>
-          <SectionTitle title="Waiting for entry" count={waiting.length} />
           <Hint>Not bought yet, so the close buttons leave these alone. Stop a strategy in Auto trade to cancel its setup.</Hint>
           {waiting.map((row) => (
             <Card key={row.id}>
               <View style={styles.rowName}>
                 <Text style={styles.waitTitle}>{row.underlying} {row.side === 'BUY' ? 'CE' : 'PE'} · {row.strategyName}</Text>
-                {row.mode === 'LIVE' ? <Badge label="LIVE" tone="warn" /> : null}
+                <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
               </View>
               <Text style={styles.muted}>
-                {row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} {num(row.spotEntry)} · SL {num(row.spotStop)} · TP {num(row.spotTarget)} · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}
+                {row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} {num(row.spotEntry)} · SL {num(row.spotStop)} · TP {num(row.spotTarget)}
               </Text>
+              <View style={styles.facts}>
+                <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'}`} />
+                <Fact label="Est. premium" value={row.premium === undefined ? '—' : `~₹${num(row.premium)}`} />
+                <Fact label="Capital" value={row.capital === undefined ? '—' : `~${money(row.capital)}`} />
+              </View>
             </Card>
           ))}
         </>
-      ) : null}
+      )}
 
       <ConfirmActionModal
         visible={confirm !== null}
@@ -306,6 +353,232 @@ function CloseButton({ label, count, color, icon, disabled, onPress }: {
   );
 }
 
+type Range = 'TODAY' | 'YESTERDAY' | 'D7' | 'D30' | 'MONTH' | 'CUSTOM';
+const RANGES: Array<{ id: Range; label: string }> = [
+  { id: 'TODAY', label: 'Today' },
+  { id: 'YESTERDAY', label: 'Yesterday' },
+  { id: 'D7', label: '7 days' },
+  { id: 'D30', label: '30 days' },
+  { id: 'MONTH', label: 'This month' },
+  { id: 'CUSTOM', label: 'Custom' },
+];
+const INDICES = [{ id: '', label: 'All indices' }, { id: 'NIFTY', label: 'NIFTY' }, { id: 'BANKNIFTY', label: 'BANKNIFTY' }, { id: 'SENSEX', label: 'SENSEX' }];
+const RESULTS: Array<{ id: HistoryResult; label: string }> = [
+  { id: 'ALL', label: 'Profit & loss' }, { id: 'PROFIT', label: 'Profit only' }, { id: 'LOSS', label: 'Loss only' },
+];
+/** IST calendar day, YYYY-MM-DD. */
+const istDay = (at: Date) => {
+  const ist = new Date(at.getTime() + 5.5 * 3_600_000);
+  return ist.toISOString().slice(0, 10);
+};
+const shiftDay = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayTitle = (day: string) => {
+  const at = new Date(`${day}T00:00:00Z`);
+  return `${WEEKDAYS[at.getUTCDay()]}, ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+};
+function rangeDays(range: Range, custom: { from: string; to: string }): { from: string; to: string } {
+  const today = istDay(new Date());
+  switch (range) {
+    case 'YESTERDAY': return { from: shiftDay(today, -1), to: shiftDay(today, -1) };
+    case 'D7': return { from: shiftDay(today, -6), to: today };
+    case 'D30': return { from: shiftDay(today, -29), to: today };
+    case 'MONTH': return { from: `${today.slice(0, 8)}01`, to: today };
+    case 'CUSTOM': return custom;
+    default: return { from: today, to: today };
+  }
+}
+
+function Chips<T extends string>({ items, value, onChange }: { items: Array<{ id: T; label: string }>; value: T; onChange: (value: T) => void }) {
+  const styles = useThemedStyles(createStyles);
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      {items.map((item) => {
+        const on = item.id === value;
+        return (
+          <Pressable
+            key={item.id || 'all'} accessibilityRole="button" accessibilityState={{ selected: on }}
+            onPress={() => onChange(item.id)} style={[styles.chip, on && styles.chipOn]}
+          >
+            <Text style={[styles.chipText, on && styles.chipTextOn]}>{item.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** One custom-range end, moved a day at a time (no date picker in the app). */
+function DayStepper({ label, day, min, max, onChange }: { label: string; day: string; min: string; max: string; onChange: (day: string) => void }) {
+  const styles = useThemedStyles(createStyles);
+  const step = (days: number) => {
+    const next = shiftDay(day, days);
+    if (next >= min && next <= max) onChange(next);
+  };
+  return (
+    <View style={styles.stepper}>
+      <Text style={styles.stepperLabel}>{label}</Text>
+      <Pressable accessibilityLabel={`${label} one day earlier`} onPress={() => step(-1)} disabled={day <= min} style={[styles.stepBtn, day <= min && styles.disabled]}>
+        <Text style={styles.stepBtnText}>‹</Text>
+      </Pressable>
+      <Text style={styles.stepperDay}>{dayTitle(day)}</Text>
+      <Pressable accessibilityLabel={`${label} one day later`} onPress={() => step(1)} disabled={day >= max} style={[styles.stepBtn, day >= max && styles.disabled]}>
+        <Text style={styles.stepBtnText}>›</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Closed positions: today by default, or any days of the last year, with filters, totals and days. */
+function ClosedHistory({ filter, closedToday, token }: { filter: PositionFilter; closedToday: number; token: string | null }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+  const today = istDay(new Date());
+  const [range, setRange] = useState<Range>('TODAY');
+  const [custom, setCustom] = useState({ from: shiftDay(today, -6), to: today });
+  const [underlying, setUnderlying] = useState('');
+  const [strategyId, setStrategyId] = useState('');
+  const [result, setResult] = useState<HistoryResult>('ALL');
+  const [page, setPage] = useState(1);
+  const [history, setHistory] = useState<IndiaPositionHistory | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const days = rangeDays(range, custom);
+  const params = [`from=${days.from}`, `to=${days.to}`, `mode=${filter}`, `result=${result}`, `page=${page}`];
+  if (underlying) params.push(`underlying=${underlying}`);
+  if (strategyId) params.push(`strategyId=${encodeURIComponent(strategyId)}`);
+  const key = params.join('&');
+
+  // Again when a trade closes today (closedToday changes), so Today stays current.
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    setLoading(true);
+    indiaFetch<IndiaPositionHistory>(`positions/history?${key}`, token)
+      .then((next) => { if (active) { setHistory(next); setError(''); } })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Could not load the history.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [key, closedToday, token]);
+
+  const change = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(1); };
+  const toneOf = (value: number) => ({ color: value > 0 ? colors.accent : value < 0 ? colors.danger : colors.text });
+  const rows = history?.rows ?? [];
+  const many = days.from !== days.to;
+  const strategies = [{ id: '', label: 'All strategies' }, ...(history?.strategies ?? []).map((item) => ({ id: item.id, label: item.name }))];
+  const oldest = history?.oldest ?? shiftDay(today, -365);
+
+  return (
+    <View style={styles.history}>
+      <Chips items={RANGES} value={range} onChange={change(setRange)} />
+      {range === 'CUSTOM' ? (
+        <View style={styles.custom}>
+          <DayStepper label="From" day={custom.from} min={oldest} max={custom.to} onChange={(from) => change(setCustom)({ ...custom, from })} />
+          <DayStepper label="To" day={custom.to} min={custom.from} max={today} onChange={(to) => change(setCustom)({ ...custom, to })} />
+        </View>
+      ) : null}
+      <Chips items={INDICES} value={underlying} onChange={change(setUnderlying)} />
+      {strategies.length > 2 ? <Chips items={strategies} value={strategyId} onChange={change(setStrategyId)} /> : null}
+      <Chips items={RESULTS} value={result} onChange={change(setResult)} />
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {history ? (
+        <View style={styles.summary}>
+          <View style={styles.summaryTop}>
+            <Text style={styles.summaryText}>{history.summary.trades} trades · Win rate {history.summary.winRate}%</Text>
+            {loading ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+          </View>
+          <Text style={styles.summaryText}>
+            Gross <Text style={[styles.summaryNum, toneOf(history.summary.pnl)]}>{rupees(history.summary.pnl)}</Text>
+            {'  ·  '}Brokerage <Text style={[styles.summaryNum, { color: colors.danger }]}>−{rupees(history.summary.charges)}</Text>
+          </Text>
+          <Text style={styles.summaryText}>
+            Net <Text style={[styles.summaryNet, toneOf(history.summary.netPnl)]}>{rupees(history.summary.netPnl)}</Text>
+          </Text>
+        </View>
+      ) : null}
+
+      {!history ? (
+        <ActivityIndicator color={colors.accent} style={styles.spinner} />
+      ) : rows.length === 0 ? (
+        <Empty text={range === 'TODAY' ? 'No India position closed today' : 'No closed India position for these filters'} filter={filter} />
+      ) : (
+        rows.map((row, i) => {
+          const total = history.days.find((item) => item.day === row.tradingDay);
+          const first = i === 0 || rows[i - 1].tradingDay !== row.tradingDay;
+          return (
+            <View key={row.id}>
+              {many && first ? (
+                <View style={styles.dayHead}>
+                  <Text style={styles.dayTitle}>{dayTitle(row.tradingDay)}</Text>
+                  {total ? (
+                    <Text style={styles.muted}>
+                      {total.trades} {total.trades === 1 ? 'trade' : 'trades'} · Net <Text style={[styles.summaryNum, toneOf(total.netPnl)]}>{rupees(total.netPnl)}</Text>
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              <ClosedRow row={row} />
+            </View>
+          );
+        })
+      )}
+
+      {history && history.pages > 1 ? (
+        <View style={styles.pager}>
+          <Pressable disabled={page <= 1 || loading} onPress={() => setPage(page - 1)} style={[styles.pageBtn, (page <= 1 || loading) && styles.disabled]}>
+            <Text style={styles.closeOneText}>‹ Newer</Text>
+          </Pressable>
+          <Text style={styles.muted}>{history.page} / {history.pages}</Text>
+          <Pressable disabled={page >= history.pages || loading} onPress={() => setPage(page + 1)} style={[styles.pageBtn, (page >= history.pages || loading) && styles.disabled]}>
+            <Text style={styles.closeOneText}>Older ›</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Empty({ text, filter }: { text: string; filter: PositionFilter }) {
+  return (
+    <>
+      <EmptyBox>{`${text}${filter === 'ALL' ? '' : ` on ${filter.toLowerCase()}`}.`}</EmptyBox>
+      <PrimaryButton label="Open auto trade" variant="ghost" onPress={() => router.push('/(menu)/india-auto-trade')} />
+    </>
+  );
+}
+
+function ClosedRow({ row }: { row: IndiaClosedPosition }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+  const pnl = pnlOf(row);
+  const color = pnl > 0 ? colors.accent : pnl < 0 ? colors.danger : colors.text;
+  return (
+    <View style={[styles.row, { borderLeftColor: pnl > 0 ? colors.accent : pnl < 0 ? colors.danger : colors.line }]}>
+      <View style={styles.rowTop}>
+        <View style={styles.rowName}>
+          <Text style={[styles.contract, { color: row.contract.endsWith('PE') ? colors.danger : colors.accent }]}>{row.contract}</Text>
+          <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
+        </View>
+        <Text style={[styles.pnl, { color }]}>{row.pnl === undefined ? '—' : rupees(row.pnl)}</Text>
+      </View>
+      <Text style={styles.muted}>
+        {row.strategyName} · {row.timeframe}m · {EXIT_LABEL[row.exitReason ?? ''] ?? row.exitReason ?? '—'} · {istTime(row.exitAt)}
+      </Text>
+      <View style={styles.facts}>
+        <Fact label="Buy → Sell" value={`₹${num(row.entryPrice)} → ₹${num(row.exitPrice)}`} />
+        <Fact label="Capital" value={money(row.capital)} />
+      </View>
+      <View style={styles.facts}>
+        <Fact label="Points" value={signedPts(row.points)} color={(row.points ?? 0) > 0 ? colors.accent : (row.points ?? 0) < 0 ? colors.danger : undefined} />
+        <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'} · ${row.quantity ?? '—'}`} />
+      </View>
+      <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}{row.target1Done ? ' · TP1 ✓' : ''}</Text>
+    </View>
+  );
+}
+
 function Fact({ label, value, color }: { label: string; value: string; color?: string }) {
   const styles = useThemedStyles(createStyles);
   return (
@@ -325,6 +598,22 @@ function createStyles(colors: ThemeColors) {
     total: { fontSize: 32, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
     liveNum: { alignSelf: 'flex-start', paddingHorizontal: 6, marginHorizontal: -6, marginVertical: 2, borderRadius: 8 },
     tiles: { flexDirection: 'row', gap: 10, marginTop: 10 },
+    breakup: { color: colors.muted, fontSize: 12.5, marginTop: 2, marginBottom: 2 },
+    breakupNum: { fontWeight: '800', fontVariant: ['tabular-nums'] },
+    charges: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+    tabs: {
+      flexDirection: 'row', gap: 4, marginTop: 16, borderBottomWidth: 1, borderBottomColor: colors.line,
+    },
+    tab: {
+      flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11,
+      borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1,
+    },
+    tabOn: { borderBottomColor: colors.accent },
+    tabText: { color: colors.muted, fontSize: 13.5, fontWeight: '700' },
+    tabTextOn: { color: colors.accent },
+    tabCount: { minWidth: 22, height: 20, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.text, 0.06) },
+    tabCountOn: { backgroundColor: colors.accentDim },
+    tabCountText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
     filter: {
       flexDirection: 'row', gap: 4, padding: 4, marginTop: 14, marginBottom: 10, borderRadius: 12,
       borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel,
@@ -361,5 +650,29 @@ function createStyles(colors: ThemeColors) {
     },
     closeOneText: { color: colors.text, fontSize: 13, fontWeight: '700' },
     waitTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+    history: { gap: 10 },
+    chips: { gap: 6, paddingRight: 8 },
+    chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, borderWidth: 1, borderColor: colors.line },
+    chipOn: { backgroundColor: colors.accentDim, borderColor: alpha(colors.accent, 0.5) },
+    chipText: { color: colors.muted, fontSize: 12.5, fontWeight: '700' },
+    chipTextOn: { color: colors.accent },
+    custom: { gap: 8 },
+    stepper: {
+      flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 12, borderWidth: 1,
+      borderColor: colors.line, backgroundColor: colors.panel,
+    },
+    stepperLabel: { width: 40, color: colors.quiet, fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+    stepperDay: { flex: 1, textAlign: 'center', color: colors.text, fontSize: 13.5, fontWeight: '700' },
+    stepBtn: { width: 34, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.text, 0.06) },
+    stepBtnText: { color: colors.text, fontSize: 18, fontWeight: '800' },
+    summary: { gap: 3, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: alpha(colors.text, 0.03) },
+    summaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    summaryText: { color: colors.muted, fontSize: 12.5 },
+    summaryNum: { fontWeight: '800', fontVariant: ['tabular-nums'] },
+    summaryNet: { fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    dayHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6, marginBottom: 6 },
+    dayTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
+    pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+    pageBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: colors.line },
   });
 }
