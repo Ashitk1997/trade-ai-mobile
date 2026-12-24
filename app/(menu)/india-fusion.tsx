@@ -1,13 +1,15 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { alpha, Badge, EmptyBox, HeroCard, Kicker, SectionTitle } from '@/components/IndiaUi';
+import { ChatPicker, type TelegramChat } from '@/components/TelegramChatPicker';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { apiFetch } from '@/lib/api';
 import {
   ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, EXIT_LABEL, FUSION_INDICES, fusionDayTime, fusionFetch, fusionTime, type FusionDecision, type FusionOverview,
   type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
@@ -32,6 +34,15 @@ export default function IndiaFusionScreen() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'' | 'save' | 'refresh'>('');
   const [refreshing, setRefreshing] = useState(false);
+  const [groups, setGroups] = useState<TelegramChat[] | null>(null);
+
+  // The user's Telegram groups, synced under Telegram auto trade. Without a connected Telegram the list is empty.
+  useEffect(() => {
+    if (!token || !staff) return;
+    apiFetch<TelegramChat[]>('/telegram-group-signals/groups', { token, skipLoader: true })
+      .then((rows) => setGroups(Array.isArray(rows) ? rows.map(({ chatId, title }) => ({ chatId: String(chatId), title })) : []))
+      .catch(() => setGroups([]));
+  }, [token, staff]);
 
   const load = useCallback(async () => {
     if (!token || !staff) return;
@@ -177,11 +188,14 @@ export default function IndiaFusionScreen() {
           <Switch value={draft.aiExplain} disabled={busy !== '' || !data.aiAvailable} onValueChange={(value) => void save({ aiExplain: value })}
             trackColor={{ true: colors.accent, false: colors.line }} />
         </View>
-        <TextInput
-          style={styles.input} value={draft.telegramChatId} placeholder="Telegram chat ID (empty: India alerts chat)"
-          placeholderTextColor={colors.quiet} autoCapitalize="none" keyboardType="numbers-and-punctuation"
-          onChangeText={(text) => setDraft({ ...draft, telegramChatId: text })}
+        <Text style={[styles.label, { marginTop: 6 }]}>Telegram group</Text>
+        <ChatPicker
+          value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
+          emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
         />
+        {groups && groups.length === 0 ? (
+          <Hint>No groups found. Connect Telegram and tap Sync groups under Telegram auto trade, or pick “Enter a chat ID…”.</Hint>
+        ) : null}
         <View style={styles.buttons}>
           <PrimaryButton label="Save" fill loading={busy === 'save'} disabled={busy !== ''} onPress={() => void save({})} />
           <PrimaryButton label="Score now" variant="ghost" fill loading={busy === 'refresh'} disabled={busy !== ''} onPress={() => void scoreNow()} />
@@ -432,7 +446,6 @@ const createStyles = (c: ThemeColors) => StyleSheet.create({
   chipText: { color: c.muted, fontSize: 11, fontWeight: '700' },
   chipTextOn: { color: c.accent },
   chipHint: { color: c.quiet, fontSize: 9, marginTop: 2 },
-  input: { borderWidth: 1, borderColor: c.line, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9, color: c.text, fontSize: 13, marginTop: 6 },
   buttons: { flexDirection: 'row', gap: 8, marginTop: 10 },
   accentBar: { position: 'absolute', top: 0, left: 0, right: 0, height: 3 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
