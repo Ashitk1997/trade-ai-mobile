@@ -21,6 +21,8 @@ export type AlertSignal = {
   spotEntry: number; spotStop: number; spotTarget1?: number; spotTarget: number; target1Done: boolean;
   strike?: number; optionType?: string; expiry?: string; spotAtEntry?: number; spotAtExit?: number;
   exitReason?: string; points?: number; createdAt?: string; entryAt?: string; exitAt?: string;
+  /** Option prices (whole rupees): entry, exit, option points; HIGH and its rupees for 1 lot. */
+  premiumEntry?: number; premiumExit?: number; optionPoints?: number; premiumHigh?: number; highPoints?: number; highPnl?: number; lotSize?: number;
 };
 export type AlertsOverview = {
   planAllowed: boolean; upstoxConfigured: boolean; telegramConfigured: boolean;

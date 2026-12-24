@@ -24,6 +24,8 @@ export type ForexAlertSignal = {
   side: 'BUY' | 'SELL'; status: 'WAITING' | 'OPEN' | 'CLOSED' | 'CANCELLED'; entryType: 'MARKET' | 'STOP' | 'LIMIT';
   entry: number; stop: number; target1?: number; target: number; target1Done: boolean;
   exitPrice?: number; exitReason?: string; pips?: number; mt5Error?: string;
+  /** HIGH: best price in the trade's favour since the entry, and its pips. */
+  priceHigh?: number; highPips?: number;
   createdAt?: string; entryAt?: string; exitAt?: string;
 };
 export type ForexAlertsOverview = {

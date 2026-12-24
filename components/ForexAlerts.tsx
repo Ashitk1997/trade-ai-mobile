@@ -480,6 +480,9 @@ export function ForexRecent({ signals }: { signals: ForexAlertSignal[] }) {
                 <Text style={[styles.num, s.pips > 0 ? styles.profit : s.pips < 0 ? styles.loss : null]}>{pipsText(s.pips)}</Text>
               )}
             </View>
+            {s.priceHigh === undefined ? null : (
+              <Text style={[styles.quiet, { color: '#e7b66c' }]}>🚀 High {price(s.priceHigh)} · {pipsText(s.highPips ?? 0)}</Text>
+            )}
           </View>
         );
       })}

@@ -30,8 +30,12 @@ export function ClosedInsights({ history, loading }: { history: IndiaPositionHis
     { label: 'Avg loss', value: k.avgLoss ? whole(k.avgLoss) : '—', tone: -1 },
     { label: 'Best trade', value: k.best ? whole(k.best.netPnl) : '—', sub: k.best ? `${k.best.contract} · ${shortDay(k.best.tradingDay)}` : '', tone: 1 },
     { label: 'Worst trade', value: k.worst ? whole(k.worst.netPnl) : '—', sub: k.worst ? `${k.worst.contract} · ${shortDay(k.worst.tradingDay)}` : '', tone: -1 },
+    ...(k.high?.trades ? [
+      { label: 'High P&L', value: whole(k.high.pnl), sub: `${k.high.points > 0 ? '+' : ''}${Math.round(k.high.points * 100) / 100} pts · held to best`, tone: 2 },
+      { label: 'Missed profit', value: whole(k.high.missed), sub: `High P&L − P&L · ${k.high.trades} ${k.high.trades === 1 ? 'trade' : 'trades'}`, tone: 2 },
+    ] : []),
   ] : [];
-  const toneColor = (tone: number) => (tone > 0 ? colors.accent : tone < 0 ? colors.danger : colors.text);
+  const toneColor = (tone: number) => (tone === 2 ? GOLD : tone > 0 ? colors.accent : tone < 0 ? colors.danger : colors.text);
   const bestGroup = Math.max(1, ...(k?.byStrategy ?? []).map((g) => Math.abs(g.netPnl)));
 
   return (

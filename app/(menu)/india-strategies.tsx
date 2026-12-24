@@ -228,10 +228,21 @@ export default function IndiaStrategiesScreen({ header }: { header?: ReactNode }
                         <Text style={[styles.num, s.points > 0 ? styles.profit : s.points < 0 ? styles.loss : null]}>{pointsText(s.points)}</Text>
                       )}
                     </View>
+                    {s.premiumEntry === undefined ? null : (
+                      <Text style={styles.quiet}>
+                        Premium ₹{s.premiumEntry}{s.premiumExit === undefined ? '' : ` → ₹${s.premiumExit}`}
+                        {s.optionPoints === undefined ? '' : ` · ${pointsText(s.optionPoints)}`}
+                      </Text>
+                    )}
+                    {s.premiumHigh === undefined ? null : (
+                      <Text style={[styles.quiet, { color: '#e7b66c' }]}>
+                        🚀 High ₹{s.premiumHigh} · {pointsText(s.highPoints ?? 0)}{s.highPnl === undefined ? '' : ` · ₹${s.highPnl.toLocaleString('en-IN')} / lot`}
+                      </Text>
+                    )}
                   </View>
                 );
               })}
-              {data.signals.length ? <Hint>Last 50 alerts. Points are index points; with TP1, half counts at TP1.</Hint> : null}
+              {data.signals.length ? <Hint>Last 50 alerts. Points are index points; with TP1, half counts at TP1. High = best option price after the entry.</Hint> : null}
             </>
           ) : null}
         </>

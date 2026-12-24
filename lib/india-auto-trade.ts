@@ -174,7 +174,9 @@ export function loginReturn(params: Record<string, unknown> | null | undefined):
 }
 
 /** Positions screen (GET /india/positions): open trades with their profit or loss now, and setups not bought yet. */
-export type IndiaPosition = {
+/** HIGH: best option price since the entry, its points and rupees on the whole quantity. Not on older trades. */
+export type HighFields = { premiumHigh?: number; highPoints?: number; highPnl?: number };
+export type IndiaPosition = HighFields & {
   id: string;
   mode: 'PAPER' | 'LIVE';
   strategyId: string;
@@ -221,7 +223,7 @@ export type IndiaWaiting = {
   premium?: number;
   capital?: number;
 };
-export type IndiaClosedPosition = {
+export type IndiaClosedPosition = HighFields & {
   id: string;
   mode: 'PAPER' | 'LIVE';
   strategyName: string;
@@ -283,6 +285,7 @@ export type HistoryInsights = {
   maxDrawdown: number;
   expectancy: number;
   capital: number;
+  high?: { trades: number; points: number; pnl: number; missed: number };
   best?: TradeRef;
   worst?: TradeRef;
   byStrategy: InsightGroup[];

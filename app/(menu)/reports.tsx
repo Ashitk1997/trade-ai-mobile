@@ -23,10 +23,16 @@ type Report = {
     pips?: number;
     usd?: number;
     inr?: number;
+    highPrice?: number;
+    highPips?: number;
+    highUsd?: number;
     closedAt?: string;
   }>;
   byStrategy?: Array<{ strategyId?: string; trades?: number; wins?: number; losses?: number; usd?: number; inr?: number; pips?: number }>;
-  totals?: { trades?: number; wins?: number; losses?: number; pips?: number; usd?: number; inr?: number };
+  totals?: {
+    trades?: number; wins?: number; losses?: number; pips?: number; usd?: number; inr?: number;
+    high?: { trades: number; pips: number; usd: number; inr: number; missedUsd: number };
+  };
 };
 
 export default function ReportsScreen() {
@@ -91,6 +97,12 @@ export default function ReportsScreen() {
               {report.totals?.trades ?? 0} trades · {report.totals?.wins ?? 0} wins · {report.totals?.losses ?? 0} losses
             </Text>
             <Text style={styles.meta}>Pips: {report.totals?.pips?.toFixed(1) ?? '0.0'}</Text>
+            {report.totals?.high ? (
+              <Text style={[styles.meta, { color: '#e7b66c' }]}>
+                🚀 High P/L {report.totals.high.usd.toFixed(2)} USD · ₹{report.totals.high.inr.toFixed(0)} · {report.totals.high.pips.toFixed(1)} pips
+                {'\n'}Missed {report.totals.high.missedUsd.toFixed(2)} USD ({report.totals.high.trades} trades)
+              </Text>
+            ) : null}
             {(report.byStrategy ?? []).slice(0, 6).map((row) => (
               <View key={row.strategyId} style={styles.row}>
                 <Text style={styles.label}>{row.strategyId}</Text>
@@ -126,6 +138,9 @@ export default function ReportsScreen() {
                       {trade.usd !== undefined && trade.usd > 0 ? '+' : ''}${trade.usd?.toFixed(2) ?? '0.00'}
                     </Text>
                     <Text style={styles.meta}>{trade.pips?.toFixed(1) ?? '0.0'} pips</Text>
+                    {trade.highUsd === undefined ? null : (
+                      <Text style={[styles.meta, { color: '#e7b66c' }]}>High {trade.highPrice} · +${trade.highUsd.toFixed(2)}</Text>
+                    )}
                   </View>
                 </View>
               ))

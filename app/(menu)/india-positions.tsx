@@ -13,8 +13,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
   indiaFetch, istTime, rupees, type HistoryResult, type IndiaClosedPosition, type IndiaPosition, type IndiaPositionHistory,
-  type IndiaPositions, type PositionFilter,
+  type HighFields, type IndiaPositions, type PositionFilter,
 } from '@/lib/india-auto-trade';
+
+/** HIGH figures (best price since the entry). */
+const HIGH = '#e7b66c';
 
 /** The engine prices open trades every second; with nothing open, a slower refresh is enough. */
 const LIVE_MS = 1_000;
@@ -59,6 +62,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
   const [filter, setFilter] = useState<PositionFilter>('ALL');
   const [tab, setTab] = useState<Tab>('OPEN');
   const [confirm, setConfirm] = useState<Which | null>(null);
+  const [cancelAll, setCancelAll] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   /** Read by the poll loop, so it can speed up as soon as a position opens. */
   const hasOpen = useRef(false);
@@ -120,6 +124,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
     } finally {
       setBusy(false);
       setConfirm(null);
+      setCancelAll(false);
     }
   }
 
@@ -134,6 +139,17 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
     return result.closing
       ? `Closing ${result.closing} ${word} ${result.closing === 1 ? 'position' : 'positions'} at the next price.`
       : `No ${word} position to close.`;
+  });
+
+  const cancelOne = (id: string) => run(async () => {
+    const result = await indiaFetch<{ cancelled: number; closing: number }>(`trades/${id}/cancel`, token!, 'POST');
+    return result.closing ? 'The buy order was already sent: the option is sold as soon as it fills.' : 'Setup cancelled. The strategy keeps looking for the next one.';
+  });
+
+  const cancelWaiting = () => run(async () => {
+    const result = await indiaFetch<{ cancelled: number; closing: number }>('positions/cancel-waiting', token!, 'POST', { mode: filter });
+    return `${result.cancelled} ${result.cancelled === 1 ? 'setup' : 'setups'} cancelled${
+      result.closing ? `; ${result.closing} with a buy order already sent will be sold as soon as it fills` : ''}.`;
   });
 
   const refresh = async () => {
@@ -248,6 +264,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                   <Fact label="Points" value={signedPts(row.points)} color={toneOf(row.points ?? 0).color} />
                   <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'} · ${row.quantity ?? '—'}`} />
                 </View>
+                <HighFacts row={row} />
                 <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}</Text>
                 <Text style={styles.levels}>
                   Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · TP {num(row.spotTarget)} · Now {num(row.lastSpot)}
@@ -268,7 +285,12 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
         <ClosedHistory filter={filter} closedToday={data.summary.closed} token={token} />
       ) : waiting.length === 0 ? <Empty text="No setup waiting for entry" filter={filter} /> : (
         <>
-          <Hint>Not bought yet, so the close buttons leave these alone. Stop a strategy in Auto trade to cancel its setup.</Hint>
+          <CloseButton
+            label="Cancel all waiting setups" count={waiting.length} color={colors.danger}
+            icon={{ ios: 'xmark.circle', android: 'cancel', web: 'cancel' }}
+            disabled={busy} onPress={() => setCancelAll(true)}
+          />
+          <Hint>Not bought yet. Cancel one or all; the strategy keeps running and looks for the next setup.</Hint>
           {waiting.map((row) => (
             <Card key={row.id}>
               <View style={styles.rowName}>
@@ -283,6 +305,13 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <Fact label="Est. premium" value={row.premium === undefined ? '—' : `~₹${num(row.premium)}`} />
                 <Fact label="Capital" value={row.capital === undefined ? '—' : `~${money(row.capital)}`} />
               </View>
+              <Pressable
+                accessibilityRole="button" accessibilityLabel={`Cancel ${row.underlying} setup`}
+                disabled={busy} onPress={() => void cancelOne(row.id)}
+                style={({ pressed }) => [styles.closeOne, busy && styles.disabled, pressed && styles.pressed]}
+              >
+                <Text style={styles.closeOneText}>Cancel</Text>
+              </Pressable>
             </Card>
           ))}
         </>
@@ -298,6 +327,15 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
         confirmLabel={confirm === 'PROFIT' ? 'Close profitable' : 'Close losing'}
         onClose={() => setConfirm(null)}
         onConfirm={() => { if (confirm) void closeAll(confirm); }}
+      />
+      <ConfirmActionModal
+        visible={cancelAll}
+        busy={busy}
+        title="Cancel all waiting setups?"
+        message={`${waiting.length} ${waiting.length === 1 ? 'setup' : 'setups'} not bought yet${filter === 'ALL' ? '' : ` (${filter.toLowerCase()})`} will be cancelled. Your strategies keep running and look for the next setup. A live buy order already sent is sold as soon as it fills.`}
+        confirmLabel="Cancel setups"
+        onClose={() => setCancelAll(false)}
+        onConfirm={() => void cancelWaiting()}
       />
     </Screen>
   );
@@ -578,7 +616,20 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
         <Fact label="Points" value={signedPts(row.points)} color={(row.points ?? 0) > 0 ? colors.accent : (row.points ?? 0) < 0 ? colors.danger : undefined} />
         <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'} · ${row.quantity ?? '—'}`} />
       </View>
+      <HighFacts row={row} />
       <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}{row.target1Done ? ' · TP1 ✓' : ''}</Text>
+    </View>
+  );
+}
+
+/** HIGH: best option price since the entry, its points, and the rupees had the whole quantity been held to it. */
+function HighFacts({ row }: { row: HighFields }) {
+  const styles = useThemedStyles(createStyles);
+  if (row.premiumHigh === undefined) return null;
+  return (
+    <View style={styles.facts}>
+      <Fact label="High" value={`₹${num(row.premiumHigh)} · ${signedPts(row.highPoints)}`} color={HIGH} />
+      <Fact label="High P&L" value={row.highPnl === undefined ? '—' : rupees(row.highPnl)} color={HIGH} />
     </View>
   );
 }
