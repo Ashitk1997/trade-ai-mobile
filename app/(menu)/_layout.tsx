@@ -44,6 +44,7 @@ export default function MenuLayout() {
       <Stack.Screen name="india-strategies" options={{ title: 'India Index Strategies' }} />
       <Stack.Screen name="india-auto-trade" options={{ title: 'India auto trade' }} />
       <Stack.Screen name="india-positions" options={{ title: 'India positions' }} />
+      <Stack.Screen name="india-fusion" options={{ title: 'India Fusion AI' }} />
       <Stack.Screen name="owner" options={{ title: 'Owner dashboard' }} />
       <Stack.Screen name="owner-customers" options={{ title: 'Customers' }} />
       <Stack.Screen name="owner-customer" options={{ title: 'Customer' }} />

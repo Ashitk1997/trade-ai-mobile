@@ -36,6 +36,7 @@ type MenuRoute =
   | '/(menu)/india-strategies'
   | '/(menu)/india-auto-trade'
   | '/(menu)/india-positions'
+  | '/(menu)/india-fusion'
   | '/(menu)/owner'
   | '/(menu)/owner-customers'
   | '/(menu)/owner-plans'
@@ -54,6 +55,8 @@ type DrawerLink = {
   subtitle?: string;
   /** Shown to customers only when India auto trade is open. Opens also when locked, so open trades stay visible. */
   india?: boolean;
+  /** Platform staff only (features still in testing). */
+  staff?: boolean;
   target: { kind: 'tab'; screen: TabScreenName } | { kind: 'menu'; route: MenuRoute };
 };
 
@@ -174,6 +177,13 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         icon: { ios: 'list.bullet.rectangle', android: 'format_list_bulleted', web: 'format_list_bulleted' },
         subtitle: 'Open P&L · close all',
         india: true,
+      },
+      {
+        label: 'Fusion AI Agent',
+        target: { kind: 'menu', route: '/(menu)/india-fusion' },
+        icon: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
+        subtitle: 'Candles · OI · news · staff test',
+        staff: true,
       },
     ],
   },
@@ -600,7 +610,7 @@ export default function TabLayout() {
               {sections.map((section) => (
                 <View key={section.title} style={styles.drawerSection}>
                   <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                  {section.links.filter((item) => !item.india || isAdmin || access.indiaOpen).map((item) => {
+                  {section.links.filter((item) => (!item.india || isAdmin || access.indiaOpen) && (!item.staff || isAdmin)).map((item) => {
                     const feature = linkFeature(item);
                     const locked = item.india ? access.indiaLocked : Boolean(feature && !access.allows(feature));
                     const current = pathname === linkPath(item);
