@@ -9,8 +9,8 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
-  ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, FUSION_INDICES, fusionDayTime, fusionFetch, fusionTime, type FusionDecision, type FusionOverview,
-  type FusionSetting, type FusionSnapshot,
+  ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, EXIT_LABEL, FUSION_INDICES, fusionDayTime, fusionFetch, fusionTime, type FusionDecision, type FusionOverview,
+  type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
 } from '@/lib/india-fusion';
 
 const REFRESH_MS = 30_000;
@@ -194,6 +194,8 @@ export default function IndiaFusionScreen() {
         <IndexCard key={index} index={index} row={byIndex.get(index)} timeline={data.timeline[index] ?? []} />
       ))}
 
+      <PaperTrades paper={data.paper} />
+
       <Card>
         <SectionTitle title="Alerts sent" count={data.alerts.length} />
         {data.alerts.length === 0 ? <EmptyBox>No alert yet.</EmptyBox> : data.alerts.map((row) => (
@@ -315,6 +317,68 @@ function IndexCard({ index, row, timeline }: {
   );
 }
 
+const money = (value?: number) => (value === undefined ? '—' : `${value < 0 ? '−' : value > 0 ? '+' : ''}₹${Math.abs(Math.round(value)).toLocaleString('en-IN')}`);
+const pts = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value * 10) / 10)} pts`);
+const highOf = (trade: FusionTrade) => Math.max(trade.premiumHigh ?? 0, trade.premiumExit ?? 0, trade.lastPrice ?? 0);
+
+/** Phase 2: every alert paper-traded on its ATM option (1 lot), with totals. */
+function PaperTrades({ paper }: { paper: FusionOverview['paper'] }) {
+  const styles = useThemedStyles(createStyles);
+  return (
+    <Card>
+      <SectionTitle title="Paper trades" count={paper.open.length} />
+      <View style={styles.statRow}>
+        <StatBox label="Today" stats={paper.stats.today} />
+        <StatBox label="30 days" stats={paper.stats.month} />
+        <StatBox label="All" stats={paper.stats.all} />
+      </View>
+      {paper.open.map((trade) => <TradeRow key={trade.id} trade={trade} />)}
+      {paper.recent.length === 0 && paper.open.length === 0 ? <EmptyBox>No paper trade yet. Each new alert opens one.</EmptyBox> : null}
+      {paper.recent.map((trade) => <TradeRow key={trade.id} trade={trade} />)}
+      <Hint>ATM option at the real price · 1 lot · P&L net of estimated charges. No orders.</Hint>
+    </Card>
+  );
+}
+
+function StatBox({ label, stats }: { label: string; stats: FusionTradeStats }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+  return (
+    <View style={styles.statBox}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={[styles.statValue, { color: stats.netPnl > 0 ? colors.accent : stats.netPnl < 0 ? colors.danger : colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
+        {money(stats.netPnl)}
+      </Text>
+      <Text style={styles.statSub}>{stats.trades} · {stats.winRate}% won</Text>
+    </View>
+  );
+}
+
+function TradeRow({ trade }: { trade: FusionTrade }) {
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
+  const open = trade.status === 'OPEN';
+  const result = open ? trade.livePnl : trade.netPnl;
+  const points = open ? trade.livePoints : trade.points;
+  const color = (result ?? 0) > 0 ? colors.accent : (result ?? 0) < 0 ? colors.danger : colors.muted;
+  return (
+    <View style={styles.alertRow}>
+      <View style={styles.alertTop}>
+        <Text style={styles.alertIndex}>{trade.underlying} {trade.strike} {trade.optionType}</Text>
+        <Badge label={open ? (trade.target1Done ? 'Open · TP1 ✓' : 'Open') : (EXIT_LABEL[trade.exitReason ?? ''] ?? '—')} tone={open ? 'warn' : (result ?? 0) > 0 ? 'good' : (result ?? 0) < 0 ? 'bad' : 'neutral'} />
+        <Text style={[styles.tradePnl, { color }]}>{money(result)}</Text>
+      </View>
+      <Text style={styles.alertLine}>
+        {open ? fusionTime(trade.entryAt) : fusionDayTime(trade.entryAt)} · {rs(trade.premiumEntry)} → {rs(open ? trade.lastPrice : trade.premiumExit)} · <Text style={{ color }}>{pts(points)}</Text>
+      </Text>
+      <Text style={styles.alertLine}>
+        🚀 High <Text style={styles.highText}>{rs(highOf(trade))}</Text>
+        {open ? ` · SL ${num(trade.spotStop)} · TP2 ${num(trade.spotTarget2)}` : ''}
+      </Text>
+    </View>
+  );
+}
+
 function Part({ label, value }: { label: string; value?: number }) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
@@ -413,4 +477,10 @@ const createStyles = (c: ThemeColors) => StyleSheet.create({
   alertIndex: { color: c.text, fontSize: 13, fontWeight: '700' },
   alertTime: { color: c.quiet, fontSize: 11, marginLeft: 'auto' },
   alertLine: { color: c.muted, fontSize: 11, marginTop: 3 },
+  statRow: { flexDirection: 'row', gap: 6, marginBottom: 6 },
+  statBox: { flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: 9, padding: 8 },
+  statValue: { fontSize: 15, fontWeight: '800', marginTop: 2 },
+  statSub: { color: c.muted, fontSize: 10, marginTop: 2 },
+  tradePnl: { marginLeft: 'auto', fontSize: 13, fontWeight: '800' },
+  highText: { color: '#e7b66c', fontWeight: '700' },
 });

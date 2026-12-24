@@ -179,9 +179,9 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         india: true,
       },
       {
-        label: 'Fusion AI Agent',
+        label: 'India Fusion AI',
         target: { kind: 'menu', route: '/(menu)/india-fusion' },
-        icon: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
+        icon: { ios: 'brain', android: 'psychology', web: 'psychology' },
         subtitle: 'Candles · OI · news · staff test',
         staff: true,
       },

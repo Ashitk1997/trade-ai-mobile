@@ -31,11 +31,27 @@ export const ALERT_UNTIL_CHOICES: Array<{ value: AlertUntil; label: string; hint
 ];
 export const alertUntilLabel = (value: AlertUntil) => ALERT_UNTIL_CHOICES.find((row) => row.value === value)?.label ?? value;
 
+export type FusionTrade = {
+  id: string; snapshotId: string; underlying: string; tradingDay: string; optionType: 'CE' | 'PE'; strike: number; expiry: string;
+  lotSize: number; status: 'OPEN' | 'CLOSED'; entryAt: number; spotEntry: number; spotStop: number; spotTarget1: number; spotTarget2: number;
+  premiumEntry: number; premiumHigh?: number; lastPrice?: number; lastSpot?: number; target1Done: boolean;
+  exitAt?: number; spotExit?: number; premiumExit?: number; exitReason?: 'TARGET' | 'STOP_LOSS' | 'SQUARE_OFF' | 'REVERSED';
+  points?: number; pnl?: number; charges?: number; netPnl?: number;
+  /** Open trades: result so far at the last price (1 lot, before charges). */
+  livePoints?: number; livePnl?: number;
+};
+export type FusionTradeStats = {
+  trades: number; wins: number; winRate: number; points: number; pnl: number; netPnl: number; targets: number; stops: number;
+};
+
+export const EXIT_LABEL: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
+
 export type FusionOverview = {
   setting: FusionSetting; aiAvailable: boolean; dataAvailable: boolean; marketOpen: boolean;
   latest: FusionSnapshot[];
   timeline: Record<string, Array<{ at: number; score: number; decision: FusionDecision }>>;
   alerts: FusionSnapshot[];
+  paper: { open: FusionTrade[]; recent: FusionTrade[]; stats: { today: FusionTradeStats; month: FusionTradeStats; all: FusionTradeStats } };
 };
 
 export const fusionFetch = <T>(path: string, token: string, method = 'GET', body?: unknown) =>
