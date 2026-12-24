@@ -68,6 +68,13 @@ export type IndiaStrategy = {
   defaultSlBuffer?: number;
   /** Indices on which it trades only on expiry day. */
   expiryDayOnly?: string[];
+  /** India Fusion AI: entry end times; no SL buffer; reverses on the opposite call; auto trade only; locked without the plan. */
+  entryUntil?: string[];
+  noSlBuffer?: boolean;
+  reverses?: boolean;
+  tradeOnly?: boolean;
+  locked?: boolean;
+  feature?: string;
 };
 
 export type IndiaOverview = {
@@ -104,6 +111,8 @@ export type IndiaOverview = {
     stats: Stats;
     /** LIVE: real orders with the broker. */
     mode?: 'PAPER' | 'LIVE';
+    /** India Fusion AI: no new trade from this IST time. */
+    entryUntil?: string;
   })[];
   active: IndiaTrade[];
   history: IndiaTrade[];
@@ -117,6 +126,7 @@ const EXIT_LABELS: Record<string, string> = {
   TRAILING_STOP: 'Trailing SL',
   SQUARE_OFF: '3:15 square-off',
   MANUAL: 'Closed by you',
+  REVERSED: 'Reversed (opposite call)',
   LATE_SQUARE_OFF: 'Late square-off',
   EXPIRED_NO_PRICE: 'Expired, no price',
   DAILY_LOSS_LIMIT: 'Daily loss limit',

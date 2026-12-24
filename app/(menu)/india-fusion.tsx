@@ -250,6 +250,15 @@ export default function IndiaFusionScreen() {
       </Card>
 
       <Card>
+        <SectionTitle title="Auto trade with your broker" />
+        <Hint>
+          Add India Fusion AI as a strategy under Indian Market → Auto trade: pick the indices, lots and entries till 1 PM or 3:15 PM.
+          Paper first; live only when live trading is open. It uses the candle score only, the same as the backtest.
+        </Hint>
+        <PrimaryButton label="Open Auto trade" onPress={() => router.push('/(menu)/india-auto-trade')} />
+      </Card>
+
+      <Card>
         <SectionTitle title="Alerts sent" count={data.alerts.length} />
         {data.alerts.length === 0 ? <EmptyBox>No alert yet.</EmptyBox> : (
           <View style={styles.timeline}>

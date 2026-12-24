@@ -104,7 +104,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
       );
       // Alerts go to the default Telegram group; the trailing stop is only for trading.
       const sent = alerts
-        ? await addForEach(rows, (row) => alertsFetch('settings', token, 'POST', rowBody(row)), 'Alerts')
+        ? await addForEach(rows.filter((row) => !row.tradeOnly), (row) => alertsFetch('settings', token, 'POST', rowBody(row)), 'Alerts')
         : { added: [], notice: '', error: '' };
       await load();
       const result = joinResults(trades, sent, { notice: raisedNote(rows), error: '' });
@@ -321,7 +321,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                         <Text style={styles.cardTitle} numberOfLines={1}>{name}</Text>
                         <View style={styles.inline}>
                           <IndexChip underlying={row.underlying} />
-                          <Text style={styles.muted}>{row.timeframe}m · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}{row.trailDistanceR === undefined ? '' : ' · Trail'}</Text>
+                          <Text style={styles.muted}>{row.timeframe}m · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}{row.entryUntil ? ` · till ${row.entryUntil}` : ''}{row.trailDistanceR === undefined ? '' : ' · Trail'}</Text>
                           {row.mode === 'LIVE' ? <Badge label="LIVE" tone="bad" /> : null}
                         </View>
                       </View>
