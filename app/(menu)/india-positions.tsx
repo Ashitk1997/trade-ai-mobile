@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
+import { ClosedInsights, ReportActions } from '@/components/IndiaClosedInsights';
 import { alpha, Badge, EmptyBox, HeroCard, Kicker, StatTile } from '@/components/IndiaUi';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
@@ -448,10 +449,11 @@ function ClosedHistory({ filter, closedToday, token }: { filter: PositionFilter;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const days = rangeDays(range, custom);
-  const params = [`from=${days.from}`, `to=${days.to}`, `mode=${filter}`, `result=${result}`, `page=${page}`];
+  const params = [`from=${days.from}`, `to=${days.to}`, `mode=${filter}`, `result=${result}`];
   if (underlying) params.push(`underlying=${underlying}`);
   if (strategyId) params.push(`strategyId=${encodeURIComponent(strategyId)}`);
-  const key = params.join('&');
+  const reportQuery = params.join('&');
+  const key = `${reportQuery}&page=${page}`;
 
   // Again when a trade closes today (closedToday changes), so Today stays current.
   useEffect(() => {
@@ -485,22 +487,9 @@ function ClosedHistory({ filter, closedToday, token }: { filter: PositionFilter;
       {strategies.length > 2 ? <Chips items={strategies} value={strategyId} onChange={change(setStrategyId)} /> : null}
       <Chips items={RESULTS} value={result} onChange={change(setResult)} />
 
+      <ReportActions query={reportQuery} token={token} disabled={!history || history.total === 0} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {history ? (
-        <View style={styles.summary}>
-          <View style={styles.summaryTop}>
-            <Text style={styles.summaryText}>{history.summary.trades} trades · Win rate {history.summary.winRate}%</Text>
-            {loading ? <ActivityIndicator size="small" color={colors.accent} /> : null}
-          </View>
-          <Text style={styles.summaryText}>
-            Gross <Text style={[styles.summaryNum, toneOf(history.summary.pnl)]}>{rupees(history.summary.pnl)}</Text>
-            {'  ·  '}Brokerage <Text style={[styles.summaryNum, { color: colors.danger }]}>−{rupees(history.summary.charges)}</Text>
-          </Text>
-          <Text style={styles.summaryText}>
-            Net <Text style={[styles.summaryNet, toneOf(history.summary.netPnl)]}>{rupees(history.summary.netPnl)}</Text>
-          </Text>
-        </View>
-      ) : null}
+      {history ? <ClosedInsights history={history} loading={loading} /> : null}
 
       {!history ? (
         error ? null : <ActivityIndicator color={colors.accent} style={styles.spinner} />
@@ -514,11 +503,14 @@ function ClosedHistory({ filter, closedToday, token }: { filter: PositionFilter;
             <View key={row.id}>
               {many && first ? (
                 <View style={styles.dayHead}>
-                  <Text style={styles.dayTitle}>{dayTitle(row.tradingDay)}</Text>
+                  <View>
+                    <Text style={styles.dayTitle}>{dayTitle(row.tradingDay)}</Text>
+                    {total ? <Text style={styles.muted}>{total.trades} {total.trades === 1 ? 'trade' : 'trades'} · {total.wins}W {total.trades - total.wins}L</Text> : null}
+                  </View>
                   {total ? (
-                    <Text style={styles.muted}>
-                      {total.trades} {total.trades === 1 ? 'trade' : 'trades'} · Net <Text style={[styles.summaryNum, toneOf(total.netPnl)]}>{rupees(total.netPnl)}</Text>
-                    </Text>
+                    <View style={[styles.dayNet, { backgroundColor: alpha(total.netPnl >= 0 ? colors.accent : colors.danger, 0.14) }]}>
+                      <Text style={[styles.summaryNum, toneOf(total.netPnl)]}>{rupees(total.netPnl)}</Text>
+                    </View>
                   ) : null}
                 </View>
               ) : null}
@@ -552,6 +544,14 @@ function Empty({ text, filter }: { text: string; filter: PositionFilter }) {
   );
 }
 
+/** Exit badge colour: target green, stop red, cost amber, the rest neutral. */
+function exitTone(reason?: string): 'good' | 'bad' | 'warn' | 'neutral' {
+  if (reason === 'TARGET' || reason === 'TRAILING_STOP') return 'good';
+  if (reason === 'STOP_LOSS' || reason === 'BROKER_STOP' || reason === 'DAILY_LOSS_LIMIT') return 'bad';
+  if (reason === 'BREAKEVEN') return 'warn';
+  return 'neutral';
+}
+
 function ClosedRow({ row }: { row: IndiaClosedPosition }) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
@@ -566,9 +566,10 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
         </View>
         <Text style={[styles.pnl, { color }]}>{row.pnl === undefined ? '—' : rupees(row.pnl)}</Text>
       </View>
-      <Text style={styles.muted}>
-        {row.strategyName} · {row.timeframe}m · {EXIT_LABEL[row.exitReason ?? ''] ?? row.exitReason ?? '—'} · {istTime(row.exitAt)}
-      </Text>
+      <View style={styles.rowMeta}>
+        <Badge label={EXIT_LABEL[row.exitReason ?? ''] ?? row.exitReason ?? '—'} tone={exitTone(row.exitReason)} />
+        <Text style={[styles.muted, styles.rowMetaText]} numberOfLines={1}>{row.strategyName} · {row.timeframe}m · {istTime(row.entryAt)} → {istTime(row.exitAt)}</Text>
+      </View>
       <View style={styles.facts}>
         <Fact label="Buy → Sell" value={`₹${num(row.entryPrice)} → ₹${num(row.exitPrice)}`} />
         <Fact label="Capital" value={money(row.capital)} />
@@ -668,13 +669,12 @@ function createStyles(colors: ThemeColors) {
     stepperDay: { flex: 1, textAlign: 'center', color: colors.text, fontSize: 13.5, fontWeight: '700' },
     stepBtn: { width: 34, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.text, 0.06) },
     stepBtnText: { color: colors.text, fontSize: 18, fontWeight: '800' },
-    summary: { gap: 3, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: alpha(colors.text, 0.03) },
-    summaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    summaryText: { color: colors.muted, fontSize: 12.5 },
     summaryNum: { fontWeight: '800', fontVariant: ['tabular-nums'] },
-    summaryNet: { fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
     dayHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6, marginBottom: 6 },
     dayTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
+    dayNet: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
+    rowMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    rowMetaText: { flex: 1 },
     pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
     pageBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: colors.line },
   });

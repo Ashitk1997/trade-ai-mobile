@@ -269,6 +269,27 @@ export type IndiaPositionHistory = {
   rows: Array<IndiaClosedPosition & { tradingDay: string }>;
   days: Array<HistoryTotals & { day: string }>;
   summary: HistoryTotals & { winRate: number };
+  insights?: HistoryInsights;
   strategies: Array<{ id: string; name: string }>;
 };
+type InsightGroup = { id: string; name: string; trades: number; wins: number; winRate: number; pnl: number; netPnl: number };
+type TradeRef = { id: string; contract: string; strategyName: string; tradingDay: string; netPnl: number };
+/** Every matching trade (not only the page): wins and losses, best and worst, per strategy, index and day. */
+export type HistoryInsights = {
+  losses: number;
+  avgWin: number;
+  avgLoss: number;
+  profitFactor: number | null;
+  maxDrawdown: number;
+  expectancy: number;
+  capital: number;
+  best?: TradeRef;
+  worst?: TradeRef;
+  byStrategy: InsightGroup[];
+  byIndex: InsightGroup[];
+  daily: Array<{ day: string; trades: number; netPnl: number; cumulative: number }>;
+  exits: Array<{ reason: string; label: string; count: number }>;
+};
+export type ReportFile = { filename: string; mimeType: string; data: string; trades: number };
+export type ReportChats = { configured: boolean; chats: Array<{ id: string; label: string }> };
 export type HistoryResult = 'ALL' | 'PROFIT' | 'LOSS';
