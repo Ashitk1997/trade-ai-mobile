@@ -4,10 +4,13 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { Badge, type BadgeTone } from '@/components/IndiaUi';
+import { ReportShare } from '@/components/ReportShare';
 import { Hint, PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
-import { exitLabel, indiaFetch, istTime, rupees, type IndiaOverview, type IndiaStrategy, trailText, type TrailSettings } from '@/lib/india-auto-trade';
+import {
+  exitLabel, indiaFetch, istTime, rupees, type IndiaOverview, type IndiaStrategy, type ReportFile, trailText, type TrailSettings,
+} from '@/lib/india-auto-trade';
 
 type Summary = {
   setups: number; trades: number; noData: number; wins: number; winRate: number;
@@ -235,7 +238,12 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
             </View>
             {row.status === 'RUNNING' ? <View style={styles.progress}><View style={[styles.progressFill, { width: `${row.progress}%` }]} /></View> : null}
             {row.status === 'FAILED' && row.error ? <Text style={styles.loss}>{row.error}</Text> : null}
-            {open && detail?.summary ? <RunReport run={detail} token={token} itemName={itemName} /> : null}
+            {open && detail?.summary ? (
+              <>
+                <ReportShare load={(format) => indiaFetch<ReportFile>(`backtests/${detail._id}/export?format=${format}`, token)} />
+                <RunReport run={detail} token={token} itemName={itemName} />
+              </>
+            ) : null}
           </View>
         );
       })}

@@ -68,3 +68,22 @@ export const fusionTime = (at: number) =>
 /** IST day and time of epoch seconds, e.g. 24 Dec, 11:35. */
 export const fusionDayTime = (at: number) =>
   new Date(at * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** A backtest of the agent on past candles (technical part only), run in the background. */
+export type FusionBacktestStats = FusionTradeStats & {
+  profitFactor: number | null; maxDrawdown: number; avgR: number; target1Hits: number; reversed: number; squareOff: number; charges: number;
+};
+export type FusionBacktestGroup = { name: string; stats: FusionBacktestStats };
+export type FusionBacktestTrade = {
+  underlying: string; tradingDay: string; optionType: 'CE' | 'PE'; strike: number; entryAt: number; exitAt: number; spotEntry: number; spotExit: number;
+  exitReason: 'TARGET' | 'STOP_LOSS' | 'SQUARE_OFF' | 'REVERSED'; target1At?: number; r: number; premiumEntry: number; premiumExit: number;
+  premiumHigh: number; netPnl: number; score: number;
+};
+export type FusionBacktest = {
+  _id: string; from: string; to: string; underlyings: string[]; alertUntil: AlertUntil;
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'; active: boolean; progress: number; error?: string;
+  lotSizes?: Record<string, number>; summary?: FusionBacktestStats; byIndex?: FusionBacktestGroup[];
+  months?: Array<{ month: string; trades: number; netPnl: number }>;
+  /** Only when one backtest is read. */
+  byHour?: FusionBacktestGroup[]; trades?: FusionBacktestTrade[];
+};

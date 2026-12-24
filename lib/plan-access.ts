@@ -11,6 +11,7 @@ export type PlanFeature =
   | 'candlestick'
   | 'india_candlestick'
   | 'india_auto_trade'
+  | 'india_fusion'
   | 'fusion_agent'
   | 'multi_trade'
   | 'backtest'
@@ -23,6 +24,7 @@ export const PLAN_FEATURE_LABELS: Record<PlanFeature, string> = {
   candlestick: 'Candlestick strategies',
   india_candlestick: 'India Index Strategies alerts',
   india_auto_trade: 'India auto trade',
+  india_fusion: 'India Fusion AI agent',
   fusion_agent: 'Fusion AI agent',
   multi_trade: 'Multi-account trade',
   backtest: 'Backtest',

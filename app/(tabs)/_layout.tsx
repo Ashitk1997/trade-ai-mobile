@@ -55,8 +55,8 @@ type DrawerLink = {
   subtitle?: string;
   /** Shown to customers only when India auto trade is open. Opens also when locked, so open trades stay visible. */
   india?: boolean;
-  /** Platform staff only (features still in testing). */
-  staff?: boolean;
+  /** India Fusion AI: sold with the India plan and add-on; staff always have it. */
+  fusion?: boolean;
   target: { kind: 'tab'; screen: TabScreenName } | { kind: 'menu'; route: MenuRoute };
 };
 
@@ -182,8 +182,9 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         label: 'India Fusion AI',
         target: { kind: 'menu', route: '/(menu)/india-fusion' },
         icon: { ios: 'brain', android: 'psychology', web: 'psychology' },
-        subtitle: 'Candles · OI · news · staff test',
-        staff: true,
+        subtitle: 'Candles · OI · news → CE / PE alerts',
+        india: true,
+        fusion: true,
       },
     ],
   },
@@ -610,9 +611,10 @@ export default function TabLayout() {
               {sections.map((section) => (
                 <View key={section.title} style={styles.drawerSection}>
                   <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                  {section.links.filter((item) => (!item.india || isAdmin || access.indiaOpen) && (!item.staff || isAdmin)).map((item) => {
+                  {section.links.filter((item) => !item.india || isAdmin || access.indiaOpen).map((item) => {
                     const feature = linkFeature(item);
-                    const locked = item.india ? access.indiaLocked : Boolean(feature && !access.allows(feature));
+                    const locked = item.fusion ? !isAdmin && access.loaded && !access.paidFeatures.includes('india_fusion')
+                      : item.india ? access.indiaLocked : Boolean(feature && !access.allows(feature));
                     const current = pathname === linkPath(item);
                     return (
                     <Pressable
