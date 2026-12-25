@@ -9,6 +9,8 @@ export type AlertStrategy = {
   timeframes: number[]; defaultSlBuffer: number; expiryDayOnly: string[];
   /** Half is sold at TP1, so lots are 2, 4, 6… */
   evenLots?: boolean;
+  /** Sells in thirds: lots 3, 6, 9… */
+  threeParts?: boolean;
 };
 export type AlertSetting = {
   id: string; strategyId: string; strategyName: string; underlying: string; timeframe: number;
@@ -18,7 +20,7 @@ export type AlertSetting = {
 export type AlertSignal = {
   id: string; settingId: string; strategyId: string; strategyName: string; underlying: string; timeframe: number;
   side: 'BUY' | 'SELL'; status: 'WAITING' | 'OPEN' | 'CLOSED' | 'CANCELLED'; tradingDay: string;
-  spotEntry: number; spotStop: number; spotTarget1?: number; spotTarget: number; target1Done: boolean;
+  spotEntry: number; spotStop: number; spotTarget1?: number; spotTarget?: number; target1Done: boolean; /** Thirds booked so far. */ partsSold?: number;
   strike?: number; optionType?: string; expiry?: string; spotAtEntry?: number; spotAtExit?: number;
   exitReason?: string; points?: number; createdAt?: string; entryAt?: string; exitAt?: string;
   /** Option prices (whole rupees): entry, exit, option points; HIGH and its rupees for 1 lot. */
@@ -36,13 +38,13 @@ export const alertsFetch = <T>(path: string, token: string, method = 'GET', body
   indiaFetch<T>(path ? `alerts/${path}` : 'alerts', token, method, body);
 
 const REASON: Record<string, string> = {
-  TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost after TP1', SQUARE_OFF: '3:15 close', LATE_SQUARE_OFF: 'Next day',
+  TARGET: 'Target', CLOUD: 'Back in the cloud', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost after TP1', SQUARE_OFF: '3:15 close', LATE_SQUARE_OFF: 'Next day',
   INVALIDATED: 'SL before entry', MISSED: 'Target before entry', SESSION_END: 'No entry today', STOPPED: 'Switched off',
 };
 /** Short status for a list: waiting, open, TP1, or how it ended. */
 export function signalStatus(s: AlertSignal): { label: string; tone: 'good' | 'bad' | 'neutral' | 'warn' } {
   if (s.status === 'WAITING') return { label: 'Waiting', tone: 'warn' };
-  if (s.status === 'OPEN') return { label: s.target1Done ? 'TP1 · open' : 'Open', tone: 'good' };
+  if (s.status === 'OPEN') return { label: s.partsSold ? `${s.partsSold}/3 booked · open` : s.target1Done ? 'TP1 · open' : 'Open', tone: 'good' };
   const label = REASON[s.exitReason ?? ''] ?? s.exitReason ?? '—';
   if (s.status === 'CANCELLED') return { label, tone: 'neutral' };
   return {

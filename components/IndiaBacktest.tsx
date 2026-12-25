@@ -2,12 +2,14 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { Badge, type BadgeTone } from '@/components/IndiaUi';
 import { ReportShare } from '@/components/ReportShare';
 import { Hint, PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { changedOptions, ICHIMOKU_DEFAULT, toOptions, type StrategyOptions } from '@/lib/ichimoku-options';
 import {
   exitLabel, indiaFetch, istTime, rupees, type IndiaOverview, type IndiaStrategy, type ReportFile, trailText, type TrailSettings,
 } from '@/lib/india-auto-trade';
@@ -23,16 +25,18 @@ type Summary = {
 /** POINTS: no option prices were available, so results are index points instead of rupees. */
 type Unit = 'RUPEES' | 'POINTS';
 type Trade = {
-  spotStop: number; spotTarget: number; previousHigh?: number; previousLow?: number;
+  spotStop: number; spotTarget?: number; previousHigh?: number; previousLow?: number;
   /** About the option's price when the index is at that level. */
   stopPremium?: number; target1Premium?: number; targetPremium?: number;
   entryAt: number; exitAt: number; exitReason: string; optionType: string; strike: number; points: number; quantity?: number;
   entryPrice?: number; exitPrice?: number; net?: number; spotTarget1?: number; target1At?: number; target1Price?: number;
+  /** Sold in thirds, in order. */
+  parts?: Array<{ at: number; spot: number; reason: string; price?: number }>;
   estimate?: number;
 };
 type Month = { month: string; trades: number; net: number; estimate?: number };
 /** One strategy on one index. */
-type Item = TrailSettings & {
+type Item = TrailSettings & StrategyOptions & {
   strategyId: string; underlying: string; timeframe: number; slBufferPoints: number;
   lotSize?: number; summary?: Summary; months?: Month[];
 };
@@ -64,10 +68,12 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   const [strategyIds, setStrategyIds] = useState(() => strategies.slice(0, 1).map((s) => s.id));
   const [chosenIndices, setChosenIndices] = useState(() => underlyings.slice(0, 1));
   const [timeframe, setTimeframe] = useState(timeframes.includes(15) ? 15 : timeframes[0]);
-  const [lots, setLots] = useState('2');
+  /** Only what the user typed; until then the smallest number the strategies allow. */
+  const [typedLots, setLots] = useState<string>();
   /** Only what the user typed; the others use the strategy's suggested buffer. */
   const [buffers, setBuffers] = useState<Record<string, string>>({});
   const [trail, setTrail] = useState(TRAIL_OFF);
+  const [ichimoku, setIchimoku] = useState(ICHIMOKU_DEFAULT);
   const [rows, setRows] = useState<Backtest[]>([]);
   const [unit, setUnit] = useState<Unit | null>(null);
   const [detail, setDetail] = useState<Backtest | null>(null);
@@ -79,7 +85,7 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   const runningId = rows.find((row) => row.active)?._id;
   const tone = (value: number) => (value > 0 ? styles.profit : value < 0 ? styles.loss : null);
   const itemName = (item: Item) =>
-    `${strategies.find((s) => s.id === item.strategyId)?.name ?? item.strategyId} · ${item.underlying} ${item.timeframe}m${item.trailDistanceR === undefined ? '' : ' · trail'}`;
+    `${strategies.find((s) => s.id === item.strategyId)?.name ?? item.strategyId} · ${item.underlying} ${item.timeframe}m${item.trailDistanceR === undefined ? '' : ' · trail'}${changedOptions(item) ? ` · ${changedOptions(item)}` : ''}`;
   const name = (row: Backtest) => {
     if (row.items.length === 1) return itemName(row.items[0]);
     const count = new Set(row.items.map((item) => item.strategyId)).size;
@@ -89,7 +95,8 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   const chosen = strategies.filter((s) => strategyIds.includes(s.id));
   const frameOf = (s: IndiaStrategy) => (s.timeframes && !s.timeframes.includes(timeframe) ? s.timeframes[0] : timeframe);
   const bufferOf = (s: IndiaStrategy) => buffers[s.id] ?? String(s.defaultSlBuffer ?? 5);
-  const evenLots = chosen.some((s) => s.evenLots);
+  const step = (chosen.some((s) => s.evenLots) ? 2 : 1) * (chosen.some((s) => s.threeParts) ? 3 : 1);
+  const lots = typedLots ?? String(Math.max(2, step));
 
   const load = useCallback(async () => {
     try {
@@ -131,13 +138,14 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
 
   async function start() {
     await act(() => indiaFetch('backtests', token, 'POST', {
-      strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail) })),
+      strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}) })),
       underlyings: chosenIndices, lots: Number(lots), from: from.trim(), to: to.trim(),
     }));
   }
 
   const valid = chosen.length > 0 && chosenIndices.length > 0 && trailValid(trail)
-    && /^[1-9]\d*$/.test(lots.trim()) && (!evenLots || Number(lots) % 2 === 0)
+    && (!chosen.some((s) => s.configurable) || ichimokuValid(ichimoku))
+    && /^[1-9]\d*$/.test(lots.trim()) && Number(lots) % step === 0
     && chosen.every((s) => /^\d+(\.\d+)?$/.test(bufferOf(s).trim()))
     && DAY.test(from.trim()) && DAY.test(to.trim());
 
@@ -172,7 +180,7 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
           <Field label="To" value={to} onChange={setTo} />
         </View>
         <View style={styles.grid}>
-          <Field label={evenLots ? 'Lots (2, 4, 6…)' : 'Lots'} value={lots} onChange={setLots} keyboardType="number-pad" />
+          <Field label={step > 1 ? `Lots (${step}, ${2 * step}, ${3 * step}…)` : 'Lots'} value={lots} onChange={setLots} keyboardType="number-pad" />
           {chosen.map((s) => (
             <Field
               key={s.id} label={`SL buffer · ${s.name} ${frameOf(s)}m`} value={bufferOf(s)} keyboardType="decimal-pad"
@@ -182,6 +190,12 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
         </View>
         {chosen.filter((s) => s.expiryDayOnly?.some((u) => chosenIndices.includes(u))).map((s) => (
           <Text key={s.id} style={styles.muted}>{s.name}: {s.expiryDayOnly!.join(', ')} only on expiry day</Text>
+        ))}
+        {chosen.filter((s) => s.configurable).map((s) => (
+          <View key={s.id} style={styles.field}>
+            <Text style={styles.label}>{s.name} settings</Text>
+            <IchimokuFields value={ichimoku} onChange={setIchimoku} options />
+          </View>
         ))}
         <IndiaTrailFields value={trail} onChange={setTrail} />
         {reason ? <Text style={styles.reason}>{reason}</Text> : null}
@@ -394,7 +408,9 @@ function Report({ run, item, summary, trades }: { run: Backtest; item: Item; sum
             </Text>
           )}
           <Text style={styles.muted}>
-            {`SL ${level(t.spotStop, t.stopPremium)} · ${t.spotTarget1 === undefined
+            {t.spotTarget === undefined
+              ? `SL ${level(t.spotStop, t.stopPremium)} · sold in thirds: ${(t.parts ?? []).map((part) => part.price === undefined ? part.spot : `₹${part.price}`).join(' / ')}`
+              : `SL ${level(t.spotStop, t.stopPremium)} · ${t.spotTarget1 === undefined
               ? 'TP' : `TP1 ${level(t.spotTarget1, t.target1Premium)} · TP2`} ${level(t.spotTarget, t.targetPremium)}`}
           </Text>
           {t.previousHigh === undefined ? null : (

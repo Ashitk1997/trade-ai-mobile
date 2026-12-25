@@ -34,6 +34,7 @@ type MenuRoute =
   | '/(menu)/forex-strategy'
   | '/(menu)/forex-strategies-combined'
   | '/(menu)/india-strategies'
+  | '/(menu)/india-stocks'
   | '/(menu)/india-auto-trade'
   | '/(menu)/india-positions'
   | '/(menu)/india-fusion'
@@ -163,6 +164,12 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         target: { kind: 'menu', route: '/(menu)/india-strategies' },
         icon: { ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' },
         subtitle: 'All strategies · Telegram alerts',
+      },
+      {
+        label: 'Nifty 500 watch',
+        target: { kind: 'menu', route: '/(menu)/india-stocks' },
+        icon: { ios: 'eye', android: 'visibility', web: 'visibility' },
+        subtitle: 'Ichimoku Cloud · Telegram alerts',
       },
       {
         label: 'Auto trade',

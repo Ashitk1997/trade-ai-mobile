@@ -220,7 +220,7 @@ export default function IndiaStrategiesScreen({ header }: { header?: ReactNode }
                       <Badge label={status.label} tone={status.tone} />
                     </View>
                     <Text style={styles.muted}>
-                      Entry {num(s.spotEntry)} · SL {num(s.spotStop)}{s.spotTarget1 === undefined ? '' : ` · TP1 ${num(s.spotTarget1)}`} · Target {num(s.spotTarget)}
+                      Entry {num(s.spotEntry)} · SL {num(s.spotStop)}{s.spotTarget1 === undefined ? '' : ` · TP1 ${num(s.spotTarget1)}`} · {s.spotTarget === undefined ? 'own exits' : `Target ${num(s.spotTarget)}`}
                     </Text>
                     <View style={styles.row}>
                       <Text style={styles.quiet}>{s.strategyName} · {s.timeframe}m · {istTime(s.createdAt)}</Text>

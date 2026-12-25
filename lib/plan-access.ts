@@ -44,6 +44,7 @@ export const SCREEN_FEATURE: Partial<Record<string, PlanFeature>> = {
   // The list is open (it shows the plan offer); a strategy's own alerts screen needs the forex alerts plan.
   '/(menu)/forex-strategy': 'candlestick',
   '/(menu)/india-strategies': 'india_candlestick',
+  '/(menu)/india-stocks': 'india_candlestick',
   '/(menu)/fusion-agent': 'fusion_agent',
   '/(menu)/backtest': 'backtest',
   '/(menu)/reports': 'reports',

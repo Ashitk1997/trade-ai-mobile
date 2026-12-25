@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import type { StrategyOptions } from '@/lib/ichimoku-options';
 
 /** Client for the API's /india routes. */
 
@@ -23,7 +24,7 @@ export type IndiaTrade = TrailSettings & {
   status: string;
   spotEntry: number;
   spotStop: number;
-  spotTarget: number;
+  spotTarget?: number;
   optionSymbol?: string;
   lots: number;
   strike?: number;
@@ -46,6 +47,8 @@ export type IndiaTrade = TrailSettings & {
   target1Done?: boolean;
   target1Quantity?: number;
   target1Price?: number;
+  /** Strategies that sell in thirds: the sales so far. Their average is target1Price. */
+  partSales?: Array<{ part: string; quantity: number; price: number }>;
   mode?: 'PAPER' | 'LIVE';
   /** Live: ENTERING = buy order working, EXITING = selling. */
   liveStep?: 'ENTERING' | 'HOLDING' | 'EXITING';
@@ -65,6 +68,10 @@ export type IndiaStrategy = {
   /** Limits and suggested values of this strategy; missing = no limit. */
   timeframes?: number[];
   evenLots?: boolean;
+  /** Sells in thirds: lots 3, 6, 9… */
+  threeParts?: boolean;
+  /** Has the Ichimoku settings (StrategyOptions). */
+  configurable?: boolean;
   defaultSlBuffer?: number;
   /** Indices on which it trades only on expiry day. */
   expiryDayOnly?: string[];
@@ -75,6 +82,23 @@ export type IndiaStrategy = {
   tradeOnly?: boolean;
   locked?: boolean;
   feature?: string;
+};
+
+/** A strategy the user added. */
+export type IndiaDeployment = TrailSettings & StrategyOptions & {
+  _id: string;
+  strategyId: string;
+  underlying: string;
+  timeframe: number;
+  lots: number;
+  slBufferPoints: number;
+  enabled: boolean;
+  lastError?: string;
+  stats: Stats;
+  /** LIVE: real orders with the broker. */
+  mode?: 'PAPER' | 'LIVE';
+  /** India Fusion AI: no new trade from this IST time. */
+  entryUntil?: string;
 };
 
 export type IndiaOverview = {
@@ -99,21 +123,7 @@ export type IndiaOverview = {
     server: 'off' | 'owner' | 'all'; allowed: boolean; maxLots: number; maxDailyLoss: number;
     haltedToday: boolean; todayPnl: number; todayTrades: number;
   };
-  deployments: (TrailSettings & {
-    _id: string;
-    strategyId: string;
-    underlying: string;
-    timeframe: number;
-    lots: number;
-    slBufferPoints: number;
-    enabled: boolean;
-    lastError?: string;
-    stats: Stats;
-    /** LIVE: real orders with the broker. */
-    mode?: 'PAPER' | 'LIVE';
-    /** India Fusion AI: no new trade from this IST time. */
-    entryUntil?: string;
-  })[];
+  deployments: IndiaDeployment[];
   active: IndiaTrade[];
   history: IndiaTrade[];
   totals: Stats;
@@ -121,6 +131,9 @@ export type IndiaOverview = {
 
 const EXIT_LABELS: Record<string, string> = {
   TARGET: 'Target',
+  CLOUD: 'Back in the cloud',
+  CONVERSION: 'Conversion line',
+  BASE: 'Base line',
   STOP_LOSS: 'Stop loss',
   BREAKEVEN: 'Breakeven',
   TRAILING_STOP: 'Trailing SL',
@@ -210,9 +223,12 @@ export type IndiaPosition = HighFields & {
   spotEntry: number;
   spotStop: number;
   spotTarget1?: number;
-  spotTarget: number;
+  spotTarget?: number;
   lastSpot?: number;
   target1Done: boolean;
+  /** Thirds sold so far, and their average price. */
+  partsSold?: number;
+  partsPrice?: number;
   entryAt?: string;
   closing: boolean;
   liveError?: string;
@@ -224,10 +240,10 @@ export type IndiaWaiting = {
   underlying: string;
   timeframe: number;
   side: 'BUY' | 'SELL';
-  entryType: 'STOP' | 'LIMIT';
+  entryType: 'STOP' | 'LIMIT' | 'MARKET';
   spotEntry: number;
   spotStop: number;
-  spotTarget: number;
+  spotTarget?: number;
   lots: number;
   /** Estimated option price at the entry, and the capital it would need; missing without an estimate. */
   premium?: number;
@@ -246,6 +262,9 @@ export type IndiaClosedPosition = HighFields & {
   entryPrice?: number;
   exitPrice?: number;
   target1Done: boolean;
+  /** Thirds sold so far, and their average price. */
+  partsSold?: number;
+  partsPrice?: number;
   points?: number;
   pnl?: number;
   capital?: number;

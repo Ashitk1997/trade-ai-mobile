@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { IndiaBacktest } from '@/components/IndiaBacktest';
 import { IndiaPreview } from '@/components/IndiaPreview';
+import { IndiaStrategyConfig } from '@/components/IndiaStrategyConfig';
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { alpha, Badge, type BadgeTone, EmptyBox, LevelBar, SectionTitle } from '@/components/IndiaUi';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
@@ -17,6 +18,7 @@ import { IndiaIndexPicker, IndiaStrategyPicker } from '@/components/IndiaIndexPi
 import {
   addForEach, combos, initialPicks, initialStrategies, joinResults, pickerNotes, picksValid, raisedNote, rowBody, type Combo,
 } from '@/lib/india-index-picks';
+import { changedOptions } from '@/lib/ichimoku-options';
 import { alertsFetch } from '@/lib/india-strategies';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
@@ -38,6 +40,8 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
   const styles = useThemedStyles(createStyles);
   const { colors } = useAppTheme();
   const { token } = useAuth();
+  /** Strategy whose settings are open. */
+  const [configId, setConfigId] = useState('');
   const [data, setData] = useState<IndiaOverview | null>(null);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -292,6 +296,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                       {strategyName(t.strategyId)} · {t.timeframe}m
                       {isOpen && t.lastSpot !== undefined ? ` · Index ${t.lastSpot}` : ''}
                       {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}`}
+                      {t.partSales?.length ? ` · ${t.partSales.length}/3 sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
                       {t.trailDistanceR === undefined ? '' : ` · Trail ${trailText(t)}`}
                     </Text>
                     {t.mode === 'LIVE' && t.liveError ? <Text style={styles.loss}>{t.liveError}</Text> : null}
@@ -321,7 +326,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                         <Text style={styles.cardTitle} numberOfLines={1}>{name}</Text>
                         <View style={styles.inline}>
                           <IndexChip underlying={row.underlying} />
-                          <Text style={styles.muted}>{row.timeframe}m · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}{row.entryUntil ? ` · till ${row.entryUntil}` : ''}{row.trailDistanceR === undefined ? '' : ' · Trail'}</Text>
+                          <Text style={styles.muted}>{row.timeframe}m · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}{row.entryUntil ? ` · till ${row.entryUntil}` : ''}{row.trailDistanceR === undefined ? '' : ' · Trail'}{changedOptions(row) ? ` · ${changedOptions(row)}` : ''}</Text>
                           {row.mode === 'LIVE' ? <Badge label="LIVE" tone="bad" /> : null}
                         </View>
                       </View>
@@ -348,6 +353,19 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                         </Pressable>
                       ) : <Text style={styles.on}>Running</Text>}
                     </View>
+                    <Pressable
+                      accessibilityRole="button" accessibilityLabel={`Configuration of ${name}`} accessibilityState={{ expanded: configId === row._id }}
+                      style={styles.smallBtn} onPress={() => setConfigId(configId === row._id ? '' : row._id)}
+                    >
+                      <Text style={styles.smallBtnText}>⚙ Configuration</Text>
+                    </Pressable>
+                    {configId === row._id ? (
+                      <IndiaStrategyConfig
+                        row={row} strategy={data.options.strategies.find((s) => s.id === row.strategyId)} busy={busy}
+                        liveMaxLots={row.mode === 'LIVE' ? data.live?.maxLots : undefined}
+                        onSave={(body) => act(`deployments/${row._id}`, 'PATCH', body)} onClose={() => setConfigId('')}
+                      />
+                    ) : null}
                     {showLive ? (
                       <Pressable
                         accessibilityRole="button"
@@ -385,7 +403,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                     <Text style={[styles.num, tone(t.pnl ?? 0)]}>{t.pnl === undefined ? '—' : rupees(t.pnl)}</Text>
                   </View>
                   <View style={styles.row}>
-                    <Text style={styles.muted} numberOfLines={1}>{lotsText(t)} · {t.entryPrice} → {t.target1Done ? `${t.target1Price} / ` : ''}{t.exitPrice ?? '—'}</Text>
+                    <Text style={styles.muted} numberOfLines={1}>{lotsText(t)} · {t.entryPrice} → {t.target1Done || t.partSales?.length ? `${Math.round((t.target1Price ?? 0) * 100) / 100} / ` : ''}{t.exitPrice ?? '—'}</Text>
                     <Badge label={exitLabel(t.exitReason, t.target1Done)} tone={reasonTone(t.exitReason)} />
                   </View>
                   <Text style={styles.quiet}>{strategyName(t.strategyId)} · {t.timeframe}m · {istTime(t.exitAt)}</Text>

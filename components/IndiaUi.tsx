@@ -80,8 +80,8 @@ export function EmptyBox({ children }: { children: string }) {
   return <View style={styles.empty}><Text style={styles.emptyText}>{children}</Text></View>;
 }
 
-/** Where `value` lies from the stop (0) to the target (1); works for buy and sell setups. */
-const place = (t: IndiaTrade, value: number) => Math.min(1, Math.max(0, (value - t.spotStop) / (t.spotTarget - t.spotStop || 1)));
+/** Where `value` lies from the stop (0) to the target (1; without a target, 3 times the risk); works for buy and sell setups. */
+const place = (t: IndiaTrade, value: number) => Math.min(1, Math.max(0, (value - t.spotStop) / ((t.spotTarget ?? 4 * t.spotEntry - 3 * t.spotStop) - t.spotStop || 1)));
 
 /** The index between stop loss and target, with the entry and, for an open trade, where it is now. */
 export function LevelBar({ trade: t }: { trade: IndiaTrade }) {
@@ -91,7 +91,7 @@ export function LevelBar({ trade: t }: { trade: IndiaTrade }) {
   const locked = t.trailStop !== undefined ? place(t, t.trailStop) : t.target1Done ? entry : 0;
   const pct = (value: number) => `${value * 100}%` as const;
   return (
-    <View style={styles.levels} accessibilityLabel={`Index from stop loss ${t.spotStop} to target ${t.spotTarget}`}>
+    <View style={styles.levels} accessibilityLabel={`Index from stop loss ${t.spotStop} to target ${t.spotTarget ?? 'none'}`}>
       {/* Above the entry mark; the spacers keep the label inside the bar near either end. */}
       <View style={styles.entryLabel}>
         <View style={{ flex: entry }} />
@@ -115,7 +115,7 @@ export function LevelBar({ trade: t }: { trade: IndiaTrade }) {
         <Text style={styles.levelText}>
           SL {t.trailStop ?? (t.target1Done ? t.spotEntry : t.spotStop)}{t.trailStop !== undefined ? ' (trail)' : t.target1Done ? ' (entry)' : ''}
         </Text>
-        <Text style={styles.levelText}>{t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}`}</Text>
+        <Text style={styles.levelText}>{t.spotTarget === undefined ? 'Own exits' : t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}`}</Text>
       </View>
     </View>
   );

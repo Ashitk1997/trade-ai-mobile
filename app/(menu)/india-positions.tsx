@@ -267,7 +267,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <HighFacts row={row} />
                 <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}</Text>
                 <Text style={styles.levels}>
-                  Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · TP {num(row.spotTarget)} · Now {num(row.lastSpot)}
+                  Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`} · Now {num(row.lastSpot)}{row.partsSold ? ` · ${row.partsSold}/3 sold at ₹${num(row.partsPrice)}` : ''}
                 </Text>
                 {row.liveError ? <Text style={styles.error}>{row.liveError}</Text> : null}
                 <Pressable
@@ -298,7 +298,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
               </View>
               <Text style={styles.muted}>
-                {row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} {num(row.spotEntry)} · SL {num(row.spotStop)} · TP {num(row.spotTarget)}
+                {row.entryType === 'MARKET' ? 'Now, near' : row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} {num(row.spotEntry)} · SL {num(row.spotStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`}
               </Text>
               <View style={styles.facts}>
                 <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'}`} />
@@ -617,7 +617,7 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
         <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'} · ${row.quantity ?? '—'}`} />
       </View>
       <HighFacts row={row} />
-      <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}{row.target1Done ? ' · TP1 ✓' : ''}</Text>
+      <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}{row.target1Done ? ' · TP1 ✓' : row.partsSold ? ` · ${row.partsSold}/3 sold at ₹${num(row.partsPrice)}` : ''}</Text>
     </View>
   );
 }

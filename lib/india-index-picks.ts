@@ -1,7 +1,7 @@
 /** A strategy as the add forms need it (alerts and auto trade send the same fields). */
 export type PickableStrategy = {
   id: string; name: string; side: string; summary?: string;
-  timeframes?: number[]; evenLots?: boolean; defaultSlBuffer?: number; expiryDayOnly?: string[];
+  timeframes?: number[]; evenLots?: boolean; /** Sells in thirds: lots are 3, 6, 9… */ threeParts?: boolean; defaultSlBuffer?: number; expiryDayOnly?: string[];
   /** Auto trade only: entry end times to choose from (the first is the default). */
   entryUntil?: string[];
   /** Its stop does not come from a pattern, so the SL buffer is not used. */
@@ -48,20 +48,23 @@ export function initialPicks(underlyings: string[]): IndexPicks {
   return Object.fromEntries(underlyings.map((u, i) => [u, { on: i === 0, lots: '1', buffer: '' }]));
 }
 
-/** Every ticked strategy on every ticked index. Odd lots become the next even number for a strategy that sells half at TP1. */
+/** Lots must be a multiple of this: 2 when half is sold at TP1, 3 when it sells in thirds. */
+export const lotStep = (strategy: Pick<PickableStrategy, 'evenLots' | 'threeParts'>) => (strategy.threeParts ? 3 : strategy.evenLots ? 2 : 1);
+
+/** Every ticked strategy on every ticked index. Lots go up to the next number the strategy can sell in its parts. */
 export function combos(strategies: PickableStrategy[], picked: StrategyPicks, underlyings: string[], picks: IndexPicks): Combo[] {
   const chosen = strategies.filter((s) => picked[s.id]?.on && !s.locked);
   const indices = underlyings.filter((u) => picks[u]?.on);
   return chosen.flatMap((strategy) => indices.map((underlying) => {
-    const lots = Number(picks[underlying].lots);
+    const typed = Number(picks[underlying].lots);
+    const lots = Math.ceil(typed / lotStep(strategy)) * lotStep(strategy);
     const buffer = picks[underlying].buffer.trim();
-    const lotsRaised = Boolean(strategy.evenLots) && lots % 2 !== 0;
     return {
       label: chosen.length > 1 ? `${strategy.name} · ${underlying}` : underlying,
       strategyId: strategy.id, underlying, timeframe: picked[strategy.id].timeframe,
-      lots: lotsRaised ? lots + 1 : lots,
+      lots,
       slBufferPoints: strategy.noSlBuffer ? 0 : buffer ? Number(buffer) : strategy.defaultSlBuffer ?? 0,
-      lotsRaised,
+      lotsRaised: lots !== typed,
       ...(strategy.entryUntil?.length ? { entryUntil: picked[strategy.id].until ?? strategy.entryUntil[0] } : {}),
       ...(strategy.tradeOnly ? { tradeOnly: true } : {}),
     };
@@ -80,14 +83,14 @@ export function pickerNotes(strategies: PickableStrategy[], picked: StrategyPick
   const chosen = strategies.filter((s) => picked[s.id]?.on);
   const expiryNotes: Record<string, string[]> = {};
   for (const s of chosen) for (const u of s.expiryDayOnly ?? []) (expiryNotes[u] ??= []).push(s.name);
-  return { expiryNotes, evenNote: chosen.filter((s) => s.evenLots).map((s) => s.name) };
+  return { expiryNotes, evenNote: chosen.filter((s) => s.evenLots).map((s) => s.name), threeNote: chosen.filter((s) => s.threeParts).map((s) => s.name) };
 }
 
-/** Says which rows got even lots. */
+/** Says which rows got more lots. */
 export function raisedNote(rows: Combo[]): string {
   const raised = rows.filter((row) => row.lotsRaised);
   return raised.length
-    ? `${raised.map((row) => `${row.label}: ${row.lots} lots`).join(', ')} (half is sold at TP1, so lots must be even).`
+    ? `${raised.map((row) => `${row.label}: ${row.lots} lots`).join(', ')} (raised, because these strategies sell in 2 or 3 equal parts).`
     : '';
 }
 

@@ -20,6 +20,8 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
+import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
+import { fromParams, ICHIMOKU_DEFAULT, ICHIMOKU_ID, toParams } from '@/lib/ichimoku-options';
 import { LossGuardFields } from '@/components/LossGuardFields';
 import { TipLabel } from '@/components/InfoTip';
 import {
@@ -52,6 +54,7 @@ type AutoTradeSession = {
   symbol: string;
   volume: number;
   strategyId: StrategyId;
+  strategyParams?: Record<string, number>;
   timeframe?: number;
   telegramAlertsEnabled?: boolean;
   enableTargetTrailing?: boolean;
@@ -127,7 +130,10 @@ function AutoTradeScreen() {
   const [strategyId, setStrategyId] = useState<StrategyId>(DEFAULT_STRATEGY);
   const [timeframe, setTimeframe] = useState(DEFAULT_TF);
   const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
-  const [volume, setVolume] = useState(DEFAULT_VOLUME);
+  /** As typed, so that decimals can be entered. */
+  const [volumeText, setVolumeText] = useState(String(DEFAULT_VOLUME));
+  const volume = Number(volumeText) || 0;
+  const [ichimoku, setIchimoku] = useState(ICHIMOKU_DEFAULT);
   const [runMode, setRunMode] = useState<EngineRunMode>('trade');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
@@ -167,7 +173,8 @@ function AutoTradeScreen() {
         setStrategyId(row.strategyId);
         setTimeframe(row.timeframe ?? DEFAULT_TF);
         setSymbol(row.symbol);
-        setVolume(row.volume);
+        setVolumeText(String(row.volume));
+        setIchimoku(row.strategyId === ICHIMOKU_ID ? fromParams(row.strategyParams ?? {}) : ICHIMOKU_DEFAULT);
         setRunMode(runModeFromSession(row));
         setEnableTargetTrailing(row.enableTargetTrailing ?? true);
         setEnablePyramidLayers(row.enablePyramidLayers ?? false);
@@ -196,7 +203,8 @@ function AutoTradeScreen() {
         setStrategyId(DEFAULT_STRATEGY);
         setTimeframe(DEFAULT_TF);
         setSymbol(DEFAULT_SYMBOL);
-        setVolume(DEFAULT_VOLUME);
+        setVolumeText(String(DEFAULT_VOLUME));
+        setIchimoku(ICHIMOKU_DEFAULT);
         setRunMode('trade');
         setEnableTargetTrailing(true);
         setEnablePyramidLayers(false);
@@ -276,13 +284,13 @@ function AutoTradeScreen() {
       const firstConnected = acc.find((a) => a.connectionStatus === 'CONNECTED')?.id ?? '';
       setEditAccountId((current) => {
         const pick = current && acc.some((a) => a.id === current) ? current : firstConnected;
-        if (pick) syncFormToAccount(pick, rows);
+        // The form is filled when another account is picked, not on every refresh: that would undo what the user is typing.
         return pick || current;
       });
     } catch (e) {
       setError(describePlanError(e, 'Load failed'));
     }
-  }, [token, syncFormToAccount]);
+  }, [token]);
 
   useEffect(() => {
     void loadAll();
@@ -305,6 +313,7 @@ function AutoTradeScreen() {
       volume: number;
       timeframe: number;
       preserveRuntime?: boolean;
+      params?: Record<string, number>;
       enableTargetTrailing?: boolean;
       trailPeakLockPct?: number;
       trailStepTriggerPoints?: number;
@@ -333,10 +342,23 @@ function AutoTradeScreen() {
     });
   }
 
+  /** The Ichimoku settings of the form, over the other parameters already saved for it. */
+  const ichimokuBody = (accountId: string) => {
+    if (strategyId !== ICHIMOKU_ID) return {};
+    const saved = sessionFor(accountId);
+    return { params: { ...(saved?.strategyId === ICHIMOKU_ID ? saved.strategyParams : {}), ...toParams(ichimoku) } };
+  };
+  const formProblem = volume < 0.01 ? 'Volume must be 0.01 or more.'
+    : strategyId === ICHIMOKU_ID && !ichimokuValid(ichimoku) ? 'Max trades a day must be 0 to 50.' : '';
+
   async function startAccount(accountId: string, modeOverride?: EngineRunMode) {
     const existing = sessionFor(accountId);
     const isEditing = accountId === editAccountId;
     const mode: EngineRunMode = modeOverride ?? 'trade';
+    if (isEditing && formProblem) {
+      setError(formProblem);
+      return;
+    }
     const flags = flagsFromRunMode(mode);
     const strategy = isEditing ? strategyId : existing?.strategyId ?? DEFAULT_STRATEGY;
     const sym = isEditing ? symbol : existing?.symbol ?? DEFAULT_SYMBOL;
@@ -380,7 +402,7 @@ function AutoTradeScreen() {
         symbol: sym,
         volume: vol,
         timeframe: tf,
-        ...(isEditing ? exitSettingsBody : {}),
+        ...(isEditing ? { ...exitSettingsBody, ...ichimokuBody(accountId) } : {}),
       });
       setSessions((prev) => {
         const next = prev.filter((s) => s.accountId !== accountId);
@@ -420,6 +442,10 @@ function AutoTradeScreen() {
 
   async function onSaveSettings() {
     if (!editAccountId) return;
+    if (formProblem) {
+      setError(formProblem);
+      return;
+    }
     const existing = sessionFor(editAccountId);
     const running = sessionRunning(existing);
     const flags = flagsFromRunMode(runMode);
@@ -435,6 +461,7 @@ function AutoTradeScreen() {
         timeframe,
         preserveRuntime: running,
         ...exitSettingsBody,
+        ...ichimokuBody(editAccountId),
       });
       setSessions((prev) => {
         const next = prev.filter((s) => s.accountId !== editAccountId);
@@ -580,12 +607,23 @@ function AutoTradeScreen() {
             <TipLabel k="atVolume" style={styles.fieldLabel}>Volume (lots; pyramid base, add-ons decrease by broker step)</TipLabel>
             <TextInput
               style={styles.input}
-              value={String(volume)}
-              onChangeText={(value) => setVolume(value.trim() ? Number(value) : 0)}
+              value={volumeText}
+              onChangeText={setVolumeText}
               keyboardType="decimal-pad"
               placeholder="0.01"
               placeholderTextColor={colors.quiet}
             />
+
+            {strategyId === ICHIMOKU_ID ? (
+              <>
+                <Hint>
+                  Real orders go to this MT5 account: on a real account that is real money, so try a demo account first. The SL is placed
+                  at the broker. There is no fixed TP: 33% closes at the conversion line, 33% at the base line and the rest when price
+                  closes back in the cloud. Use 0.03 lots or more, so that it can be split in three. Settings are used from the next trade.
+                </Hint>
+                <IchimokuFields value={ichimoku} onChange={setIchimoku} />
+              </>
+            ) : null}
 
             {showTrailPyramid ? (
               <>
