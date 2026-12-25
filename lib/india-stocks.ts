@@ -109,5 +109,5 @@ export function stockStatus(view: StockView | null): { label: string; tone: 'goo
 
 export function signalResult(s: StockSignal): string {
   if (s.open) return s.parts.length ? `${s.parts.length}/3 booked · open` : 'Open';
-  return s.exitReason === 'STOP_LOSS' ? 'Stop loss' : s.exitReason === 'CLOUD' ? 'Back at the cloud' : 'Left the index';
+  return s.exitReason === 'STOP_LOSS' ? 'Stop loss' : s.exitReason === 'CLOUD' ? 'Cloud exit' : 'Left the index';
 }

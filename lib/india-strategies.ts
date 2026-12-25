@@ -38,7 +38,7 @@ export const alertsFetch = <T>(path: string, token: string, method = 'GET', body
   indiaFetch<T>(path ? `alerts/${path}` : 'alerts', token, method, body);
 
 const REASON: Record<string, string> = {
-  TARGET: 'Target', CONVERSION: 'Conversion line', BASE: 'Base line', CLOUD: 'Back in the cloud', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost after TP1', SQUARE_OFF: '3:15 close', LATE_SQUARE_OFF: 'Next day',
+  TARGET: 'Target', CONVERSION: 'Conversion line', BASE: 'Base line', CLOUD: 'Cloud exit', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost after TP1', SQUARE_OFF: '3:15 close', LATE_SQUARE_OFF: 'Next day',
   INVALIDATED: 'SL before entry', MISSED: 'Target before entry', SESSION_END: 'No entry today', STOPPED: 'Switched off',
 };
 /** Short status for a list: waiting, open, TP1, or how it ended. */

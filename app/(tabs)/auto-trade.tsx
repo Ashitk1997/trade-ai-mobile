@@ -618,8 +618,8 @@ function AutoTradeScreen() {
               <>
                 <Hint>
                   Real orders go to this MT5 account: on a real account that is real money, so try a demo account first. The SL is placed
-                  at the broker. There is no fixed TP: 33% closes at the conversion line, 33% at the base line and the rest when price
-                  closes back in the cloud. Use 0.03 lots or more, so that it can be split in three. Settings are used from the next trade.
+                  at the broker. The target is the opposite cloud cross (leading span A / span B): it closes the whole trade and opens
+                  the other side. Any lot size works. Settings are used from the next trade.
                 </Hint>
                 <IchimokuFields value={ichimoku} onChange={setIchimoku} />
               </>

@@ -131,7 +131,7 @@ export type IndiaOverview = {
 
 const EXIT_LABELS: Record<string, string> = {
   TARGET: 'Target',
-  CLOUD: 'Back in the cloud',
+  CLOUD: 'Cloud exit',
   CONVERSION: 'Conversion line',
   BASE: 'Base line',
   STOP_LOSS: 'Stop loss',

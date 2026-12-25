@@ -129,7 +129,7 @@ export default function IndiaStocksScreen() {
           {tab === 'alerts' ? (
             <>
               {!data.telegramConfigured ? <Text style={styles.loss}>Telegram is not set up on the server yet. Alerts cannot be sent.</Text> : null}
-              <Hint>One message for each candle that closes with news: new BUY, when to book a third, and when to leave.</Hint>
+              <Hint>One message for each candle that closes with news: new BUY, and when to leave.</Hint>
               {!data.defaultChatId ? <Hint>No default group yet. Pick a group below, or set the default under Index Strategies.</Hint> : null}
               {data.alerts.map((row) => (
                 <AlertCard
@@ -307,7 +307,7 @@ function Signals({ data, token }: { data: StocksOverview; token: string | null }
           </View>
         </View>
       ))}
-      {data.signals.length ? <Hint>Entry is the close of the signal candle. The result counts a third at each exit, before charges.</Hint> : null}
+      {data.signals.length ? <Hint>Entry is the close of the signal candle. The exit is the opposite cloud cross or the SL; the result is before charges.</Hint> : null}
     </>
   );
 }

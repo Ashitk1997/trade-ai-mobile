@@ -29,11 +29,8 @@ export function IchimokuFields({ value, onChange, options = false }: {
       </View>
     </View>
   );
-  const onOff = [{ value: true, label: 'On' }, { value: false, label: 'Off' }];
   return (
     <View style={styles.all}>
-      {choice('Consolidation filter (no trade in a range)', value.rangeFilter, onOff, (rangeFilter) => set({ rangeFilter }))}
-      {choice('Strict Chikou rule', value.strictLagging, onOff, (strictLagging) => set({ strictLagging }))}
       {choice<IchimokuInput['tradeSide']>('Side', value.tradeSide, [
         { value: 'BOTH', label: 'BUY and SELL' },
         { value: 'BUY', label: options ? 'BUY only (CE)' : 'BUY only' },
