@@ -23,7 +23,9 @@ export async function shareReportFile(file: ReportFile, title = 'Backtest report
 }
 
 /** PDF (summary and every trade), image of the summary, or CSV of every trade, to save or share. */
-export function ReportShare({ load, title }: { load: (format: ReportFormat) => Promise<ReportFile>; title?: string }) {
+export function ReportShare({ load, title, label = 'Download / share report', formats = ['pdf', 'png', 'csv'], disabled = false }: {
+  load: (format: ReportFormat) => Promise<ReportFile>; title?: string; label?: string; formats?: ReportFormat[]; disabled?: boolean;
+}) {
   const styles = useThemedStyles(createStyles);
   const [busy, setBusy] = useState<ReportFormat | null>(null);
   const [error, setError] = useState('');
@@ -42,11 +44,14 @@ export function ReportShare({ load, title }: { load: (format: ReportFormat) => P
 
   return (
     <View style={styles.box}>
-      <Text style={styles.label}>⬇ Download / share report</Text>
+      <Text style={styles.label}>⬇ {label}</Text>
       <View style={styles.row}>
-        <PrimaryButton fill variant="ghost" label="PDF" loading={busy === 'pdf'} disabled={busy !== null} onPress={() => void share('pdf')} />
-        <PrimaryButton fill variant="ghost" label="Image" loading={busy === 'png'} disabled={busy !== null} onPress={() => void share('png')} />
-        <PrimaryButton fill variant="ghost" label="CSV" loading={busy === 'csv'} disabled={busy !== null} onPress={() => void share('csv')} />
+        {formats.map((format) => (
+          <PrimaryButton
+            key={format} fill variant="ghost" label={format === 'png' ? 'Image' : format.toUpperCase()} loading={busy === format}
+            disabled={disabled || busy !== null} onPress={() => void share(format)}
+          />
+        ))}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>

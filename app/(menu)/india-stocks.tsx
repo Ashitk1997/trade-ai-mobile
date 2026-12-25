@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View
 
 import { IndiaStockChart } from '@/components/IndiaStockChart';
 import { alpha, Badge, EmptyBox, SectionTitle } from '@/components/IndiaUi';
+import { ReportShare } from '@/components/ReportShare';
 import { ChatPicker, type TelegramChat } from '@/components/TelegramChatPicker';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
@@ -11,10 +12,10 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { apiFetch } from '@/lib/api';
-import { indiaFetch } from '@/lib/india-auto-trade';
+import { indiaFetch, type ReportFile } from '@/lib/india-auto-trade';
 import {
-  candleTime, countStocks, percentText, pickStocks, rupees, signalResult, sinceEntry, STOCK_FILTERS, stockStatus, timeframeName,
-  type StockAlert, type StockChart, type StockFilter, type StockRow, type StocksOverview,
+  candleTime, countStocks, MONTH_TF, percentText, pickStocks, pickYears, rupees, signalResult, sinceEntry, STOCK_FILTERS, stockExportPath, stockStatus, timeframeName, YEAR_FILTERS, YEAR_SORTS, YEAR_TF,
+  type StockAlert, type StockChart, type StockFilter, type StockRow, type StocksOverview, type YearSort,
 } from '@/lib/india-stocks';
 
 const REFRESH_MS = 30_000;
@@ -101,7 +102,7 @@ export default function IndiaStocksScreen() {
           {!data.planAllowed ? (
             <Card>
               <Text style={styles.title}>The Nifty 500 watch is not in your plan</Text>
-              <Text style={styles.muted}>It shows all 500 stocks against their Ichimoku cloud on 15m, 30m, 1h and 1D, and sends Telegram alerts.</Text>
+              <Text style={styles.muted}>It shows all 500 stocks against their Ichimoku cloud from 15 minutes to one month, the results of the years, and sends Telegram alerts.</Text>
               <PrimaryButton label="See plans" onPress={() => router.push({ pathname: '/(menu)/plan', params: { feature: 'india_candlestick' } })} />
             </Card>
           ) : null}
@@ -109,9 +110,9 @@ export default function IndiaStocksScreen() {
             <Badge label="Alerts only" tone="warn" />
             <Badge label={data.upstoxConfigured ? '● Market data on' : '● Market data off'} tone={data.upstoxConfigured ? 'good' : 'bad'} />
           </View>
-          {data.barTime ? <Text style={styles.muted}>Last closed candle {candleTime(data.barTime, data.timeframe)}{data.pricesAt ? ` · prices ${candleTime(data.pricesAt, 1)}` : ''}</Text> : null}
+          {data.barTime ? <Text style={styles.muted}>{data.timeframe === YEAR_TF ? 'Day candles up to' : 'Last closed candle'} {candleTime(data.barTime, data.timeframe)}{data.pricesAt ? ` · prices ${candleTime(data.pricesAt, 1)}` : ''}</Text> : null}
           {data.loading.loaded < data.loading.total ? (
-            <Text style={styles.muted}>Reading price history: {data.loading.loaded} of {data.loading.total} stocks. The first time takes about half an hour.</Text>
+            <Text style={styles.muted}>Reading price history: {data.loading.loaded} of {data.loading.total} stocks. The first time takes about an hour.</Text>
           ) : null}
           {data.loading.error && data.planAllowed ? <Text style={styles.loss}>{data.loading.error}</Text> : null}
           <View style={styles.wrap}>
@@ -123,8 +124,8 @@ export default function IndiaStocksScreen() {
               <Chip key={id} label={label} on={tab === id} onPress={() => setTab(id)} />
             ))}
           </View>
-          {tab === 'watch' ? <Watch data={data} busy={busy} token={token} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
-          {tab === 'signals' ? <Signals data={data} /> : null}
+          {tab === 'watch' ? <Watch key={data.timeframe === YEAR_TF ? 'year' : 'cloud'} data={data} busy={busy} token={token} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
+          {tab === 'signals' ? <Signals data={data} token={token} /> : null}
           {tab === 'alerts' ? (
             <>
               {!data.telegramConfigured ? <Text style={styles.loss}>Telegram is not set up on the server yet. Alerts cannot be sent.</Text> : null}
@@ -136,7 +137,7 @@ export default function IndiaStocksScreen() {
                   onSave={(change) => void act('alerts', { timeframe: row.timeframe, ...change })}
                 />
               ))}
-              <Hint>SELL is information only: shares cannot be sold short and kept overnight. 15m and 30m bring many messages over 500 stocks; starred stocks only keeps it quiet.</Hint>
+              <Hint>SELL is information only: shares cannot be sold short and kept overnight. 15m and 30m bring many messages over 500 stocks; starred stocks only keeps it quiet. 1W comes after the last trading day of the week and 1M after that of the month; when that weekday is a holiday, on the next trading day.</Hint>
             </>
           ) : null}
         </>
@@ -161,15 +162,20 @@ function Watch({ data, busy, token, onStar }: {
   const { colors } = useAppTheme();
   const [filter, setFilter] = useState<StockFilter>('all');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<YearSort>('up');
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState('');
   const stars = useMemo(() => new Set(data.stars), [data.stars]);
-  const rows = useMemo(() => pickStocks(data.stocks, filter, stars, search), [data.stocks, filter, stars, search]);
+  const years = data.timeframe === YEAR_TF;
+  const rows = useMemo(
+    () => (years ? pickYears(data.stocks, filter, stars, search, '', sort) : pickStocks(data.stocks, filter, stars, search)),
+    [data.stocks, filter, stars, search, sort, years],
+  );
   if (!data.stocks.length) return null;
   return (
     <>
       <View style={styles.wrap}>
-        {STOCK_FILTERS.map(([id, label]) => (
+        {(years ? YEAR_FILTERS : STOCK_FILTERS).map(([id, label]) => (
           <Chip key={id} label={`${label} ${countStocks(data.stocks, id, stars)}`} on={filter === id} onPress={() => { setFilter(id); setLimit(PAGE); }} />
         ))}
       </View>
@@ -177,7 +183,17 @@ function Watch({ data, busy, token, onStar }: {
         style={styles.input} value={search} onChangeText={setSearch} placeholder="Symbol or company" placeholderTextColor={colors.muted}
         autoCapitalize="none" autoCorrect={false} accessibilityLabel="Search stocks"
       />
-      <SectionTitle title="Stocks" count={rows.length} />
+      {years ? (
+        <>
+          <View style={styles.wrap}>{YEAR_SORTS.map(([id, label]) => <Chip key={id} label={label} on={sort === id} onPress={() => setSort(id)} />)}</View>
+          <Hint>Price change only, without dividends. A dash: not listed the whole year. No signals here: the cloud needs 81 candles, and no stock has 81 years. A stock opens its monthly chart.</Hint>
+        </>
+      ) : null}
+      <SectionTitle title={years ? 'Results by year' : 'Stocks'} count={rows.length} />
+      <ReportShare
+        title="Nifty 500 watch" label="Download / share this list" formats={['pdf', 'csv']} disabled={!token || !rows.length}
+        load={(format) => indiaFetch<ReportFile>(stockExportPath({ list: 'watch', timeframe: data.timeframe, filter, search, ...(years ? { sort } : {}) }, format), token ?? '')}
+      />
       {rows.length === 0 ? <EmptyBox>No stock matches.</EmptyBox> : null}
       {rows.slice(0, limit).map((row) => (
         <StockCard
@@ -216,17 +232,39 @@ function StockCard({ row, data, token, starred, busy, open, onOpen, onStar }: {
           <Text style={[styles.starText, starred && styles.starOn]}>{starred ? '★' : '☆'}</Text>
         </Pressable>
       </View>
-      <View style={styles.wrap}>
+      {data.timeframe === YEAR_TF ? <YearResults row={row} /> : <View style={styles.wrap}>
         <Badge label={status.label} tone={status.tone} />
         {signal ? <Badge label={`${signal.side}${signal.parts ? ` · ${signal.parts}/3 booked` : ''}`} tone={signal.side === 'BUY' ? 'good' : 'bad'} /> : null}
-      </View>
+      </View>}
       {signal ? (
         <Text style={styles.muted}>
           Entry {rupees(signal.entry)} · SL {rupees(signal.stopLoss)}{gain === undefined ? '' : ` · ${percentText(gain)}`} · {candleTime(signal.barTime, data.timeframe)}
         </Text>
       ) : null}
-      {open ? <Chart symbol={row.symbol} timeframe={data.timeframe} barTime={data.barTime} token={token} /> : null}
+      {open ? <Chart symbol={row.symbol} timeframe={data.timeframe === YEAR_TF ? MONTH_TF : data.timeframe} barTime={data.barTime} token={token} /> : null}
     </View>
+  );
+}
+
+function YearResults({ row }: { row: StockRow }) {
+  const styles = useThemedStyles(createStyles);
+  const { year } = row;
+  if (!year) return <Text style={styles.muted}>No results yet.</Text>;
+  const now = Number(new Date(Date.now() + 19_800_000).toISOString().slice(0, 4)); // India's year
+  return (
+    <>
+      <View style={styles.wrap}>
+        {[year.change, ...year.years].map((value, i) => (
+          <View key={now - i} style={styles.yearCell}>
+            <Text style={styles.small}>{now - i}{i ? '' : ' so far'}</Text>
+            <Text style={value === undefined || value === null ? styles.muted : value < 0 ? styles.loss : styles.profit}>
+              {value === undefined || value === null ? '—' : percentText(value)}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.muted}>52W high {rupees(year.high)} ({percentText(year.fromHigh)}) · low {rupees(year.low)} ({percentText(year.fromLow)})</Text>
+    </>
   );
 }
 
@@ -246,12 +284,16 @@ function Chart({ symbol, timeframe, barTime, token }: { symbol: string; timefram
   return chart ? <IndiaStockChart chart={chart} /> : <ActivityIndicator />;
 }
 
-function Signals({ data }: { data: StocksOverview }) {
+function Signals({ data, token }: { data: StocksOverview; token: string | null }) {
   const styles = useThemedStyles(createStyles);
   return (
     <>
       <SectionTitle title={`Newest signals on ${timeframeName(data.timeframe)}`} count={data.signals.length} />
-      {data.signals.length === 0 ? <EmptyBox>No signal yet.</EmptyBox> : null}
+      <ReportShare
+        title="Nifty 500 signals" label="Download / share signals" formats={['pdf', 'csv']} disabled={!token || !data.signals.length}
+        load={(format) => indiaFetch<ReportFile>(stockExportPath({ list: 'signals', timeframe: data.timeframe }, format), token ?? '')}
+      />
+      {data.signals.length === 0 ? <EmptyBox>{data.timeframe === YEAR_TF ? 'The year shows results only. Pick another timeframe for signals.' : 'No signal yet.'}</EmptyBox> : null}
       {data.signals.map((s) => (
         <View key={`${s.symbol}-${s.barTime}`} style={styles.card}>
           <View style={styles.row}>
@@ -301,6 +343,7 @@ function Toggle({ label, value, disabled, strong, onChange }: {
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
+  yearCell: { minWidth: 84, gap: 2 },
   spinner: { marginVertical: 30 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
