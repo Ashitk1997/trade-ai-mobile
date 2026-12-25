@@ -30,8 +30,8 @@ type Trade = {
   stopPremium?: number; target1Premium?: number; targetPremium?: number;
   entryAt: number; exitAt: number; exitReason: string; optionType: string; strike: number; points: number; quantity?: number;
   entryPrice?: number; exitPrice?: number; net?: number; spotTarget1?: number; target1At?: number; target1Price?: number;
-  /** Sold in thirds, in order. */
-  parts?: Array<{ at: number; spot: number; reason: string; price?: number }>;
+  /** Sold in parts, in order. Older backtests have no lots: one third each. */
+  parts?: Array<{ at: number; spot: number; reason: string; lots?: number; price?: number }>;
   estimate?: number;
 };
 type Month = { month: string; trades: number; net: number; estimate?: number };
@@ -95,8 +95,8 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   const chosen = strategies.filter((s) => strategyIds.includes(s.id));
   const frameOf = (s: IndiaStrategy) => (s.timeframes && !s.timeframes.includes(timeframe) ? s.timeframes[0] : timeframe);
   const bufferOf = (s: IndiaStrategy) => buffers[s.id] ?? String(s.defaultSlBuffer ?? 5);
-  const step = (chosen.some((s) => s.evenLots) ? 2 : 1) * (chosen.some((s) => s.threeParts) ? 3 : 1);
-  const lots = typedLots ?? String(Math.max(2, step));
+  const step = chosen.some((s) => s.evenLots) ? 2 : 1;
+  const lots = typedLots ?? '2';
 
   const load = useCallback(async () => {
     try {
@@ -409,7 +409,7 @@ function Report({ run, item, summary, trades }: { run: Backtest; item: Item; sum
           )}
           <Text style={styles.muted}>
             {t.spotTarget === undefined
-              ? `SL ${level(t.spotStop, t.stopPremium)} · sold in thirds: ${(t.parts ?? []).map((part) => part.price === undefined ? part.spot : `₹${part.price}`).join(' / ')}`
+              ? `SL ${level(t.spotStop, t.stopPremium)} · sold: ${(t.parts ?? []).map((part) => `${part.lots === undefined ? '' : `${part.lots} lot${part.lots === 1 ? '' : 's'} `}${exitLabel(part.reason)} ${part.price === undefined ? part.spot : `₹${part.price}`}`).join(' / ')}`
               : `SL ${level(t.spotStop, t.stopPremium)} · ${t.spotTarget1 === undefined
               ? 'TP' : `TP1 ${level(t.spotTarget1, t.target1Premium)} · TP2`} ${level(t.spotTarget, t.targetPremium)}`}
           </Text>

@@ -47,7 +47,7 @@ export type IndiaTrade = TrailSettings & {
   target1Done?: boolean;
   target1Quantity?: number;
   target1Price?: number;
-  /** Strategies that sell in thirds: the sales so far. Their average is target1Price. */
+  /** Strategies with their own exits: the sales so far. Their average is target1Price. */
   partSales?: Array<{ part: string; quantity: number; price: number }>;
   mode?: 'PAPER' | 'LIVE';
   /** Live: ENTERING = buy order working, EXITING = selling. */
@@ -68,8 +68,8 @@ export type IndiaStrategy = {
   /** Limits and suggested values of this strategy; missing = no limit. */
   timeframes?: number[];
   evenLots?: boolean;
-  /** Sells in thirds: lots 3, 6, 9… */
-  threeParts?: boolean;
+  /** Its exits depend on the lots; any number works. */
+  sellsByLots?: boolean;
   /** Has the Ichimoku settings (StrategyOptions). */
   configurable?: boolean;
   defaultSlBuffer?: number;
@@ -226,8 +226,9 @@ export type IndiaPosition = HighFields & {
   spotTarget?: number;
   lastSpot?: number;
   target1Done: boolean;
-  /** Thirds sold so far, and their average price. */
+  /** Parts and lots sold so far, and their average price. */
   partsSold?: number;
+  lotsSold?: number;
   partsPrice?: number;
   entryAt?: string;
   closing: boolean;
@@ -262,8 +263,9 @@ export type IndiaClosedPosition = HighFields & {
   entryPrice?: number;
   exitPrice?: number;
   target1Done: boolean;
-  /** Thirds sold so far, and their average price. */
+  /** Parts and lots sold so far, and their average price. */
   partsSold?: number;
+  lotsSold?: number;
   partsPrice?: number;
   points?: number;
   pnl?: number;

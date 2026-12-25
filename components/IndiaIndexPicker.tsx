@@ -86,7 +86,7 @@ export function IndiaStrategyPicker({ strategies, timeframes, value, onChange }:
 }
 
 /** Tick one or more indices, each with its own lots and SL buffer (empty: each strategy's own). */
-export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expiryNotes = {}, evenNote = [], threeNote = [] }: {
+export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expiryNotes = {}, evenNote = [], byLotsNote = [] }: {
   underlyings: string[];
   value: IndexPicks;
   onChange: (value: IndexPicks) => void;
@@ -95,7 +95,7 @@ export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expir
   expiryNotes?: Record<string, string[]>;
   /** Names of chosen strategies that need even lots. */
   evenNote?: string[];
-  threeNote?: string[];
+  byLotsNote?: string[];
 }) {
   const styles = useThemedStyles(createStyles);
   const set = (underlying: string, change: Partial<IndexPicks[string]>) =>
@@ -147,7 +147,7 @@ export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expir
       <Text style={styles.small}>
         {"Empty SL buffer: each strategy's own."}
         {withLots && evenNote.length ? ` ${evenNote.join(', ')} sells half at TP1: odd lots go up by one.` : ''}
-        {withLots && threeNote.length ? ` ${threeNote.join(', ')} sells in thirds: lots go up to 3, 6, 9…` : ''}
+        {withLots && byLotsNote.length ? ` ${byLotsNote.join(', ')} sells by lots: 1 lot at the conversion line, 2 lots one by one, 3 or more in thirds.` : ''}
       </Text>
     </View>
   );
