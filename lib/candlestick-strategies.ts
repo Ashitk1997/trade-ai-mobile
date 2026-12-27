@@ -17,7 +17,8 @@ export function isCandlestickCatalogEntry(row?: { id?: string; engine?: string }
 }
 
 export function chartMinutesToCandlestickTf(minutes: number): string {
-  const n = Math.round(minutes);
+  // The timeframe pickers use MT5 codes for the hours.
+  const n = minutes === 16385 ? 60 : minutes === 16388 ? 240 : Math.round(minutes);
   if (n <= 1) return '1M';
   if (n <= 5) return '5M';
   if (n <= 15) return '15M';

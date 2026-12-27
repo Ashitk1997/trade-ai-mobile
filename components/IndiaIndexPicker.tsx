@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { alpha } from '@/components/IndiaUi';
+import { StopField } from '@/components/StopField';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { defaultTimeframe, type IndexPicks, type PickableStrategy, type StrategyPicks } from '@/lib/india-index-picks';
@@ -86,7 +87,7 @@ export function IndiaStrategyPicker({ strategies, timeframes, value, onChange }:
 }
 
 /** Tick one or more indices, each with its own lots and SL buffer (empty: each strategy's own). */
-export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expiryNotes = {}, evenNote = [], byLotsNote = [] }: {
+export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expiryNotes = {}, evenNote = [], byLotsNote = [], stops }: {
   underlyings: string[];
   value: IndexPicks;
   onChange: (value: IndexPicks) => void;
@@ -96,6 +97,8 @@ export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expir
   /** Names of chosen strategies that need even lots. */
   evenNote?: string[];
   byLotsNote?: string[];
+  /** Auto trade: also an SL for each index, with the chosen target for its note. */
+  stops?: { targetR: number };
 }) {
   const styles = useThemedStyles(createStyles);
   const set = (underlying: string, change: Partial<IndexPicks[string]>) =>
@@ -143,9 +146,12 @@ export function IndiaIndexPicker({ underlyings, value, onChange, withLots, expir
           </View>
         );
       })}
+      {stops ? underlyings.filter((u) => value[u]?.on).map((u) => (
+        <StopField key={u} label={`${u} SL`} value={value[u].stop ?? ''} onChange={(stop) => set(u, { stop })} targetR={stops.targetR} />
+      )) : null}
       {count === 0 ? <Text style={styles.warn}>Tick at least one index.</Text> : null}
       <Text style={styles.small}>
-        {"Empty SL buffer: each strategy's own."}
+        {"Empty SL buffer: each strategy's own."}{stops ? ' With an SL chosen here the buffer is not used.' : ''}
         {withLots && evenNote.length ? ` ${evenNote.join(', ')} sells half at TP1: odd lots go up by one.` : ''}
         {withLots && byLotsNote.length ? ` ${byLotsNote.join(', ')} sells by lots: 1 lot at the conversion line, 2 lots one by one, 3 or more in thirds.` : ''}
       </Text>

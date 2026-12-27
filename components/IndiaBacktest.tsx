@@ -2,6 +2,10 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { FvgFields } from '@/components/FvgFields';
+import { StopField } from '@/components/StopField';
+import { TargetField } from '@/components/TargetField';
+import { fvgFromIndia } from '@/lib/fvg-options';
 import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { Badge, type BadgeTone } from '@/components/IndiaUi';
@@ -9,7 +13,7 @@ import { ReportShare } from '@/components/ReportShare';
 import { Hint, PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
-import { changedOptions, ICHIMOKU_DEFAULT, toOptions, type StrategyOptions } from '@/lib/ichimoku-options';
+import { changedOptions, ICHIMOKU_DEFAULT, stopValid, toOptions, type StrategyOptions } from '@/lib/ichimoku-options';
 import {
   exitLabel, indiaFetch, istTime, rupees, type IndiaOverview, type IndiaStrategy, type ReportFile, trailText, type TrailSettings,
 } from '@/lib/india-auto-trade';
@@ -64,16 +68,24 @@ const message = (error: unknown) => (error instanceof Error ? error.message : 'R
 
 export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: string }) {
   const styles = useThemedStyles(createStyles);
-  const { strategies, underlyings, timeframes } = data.options;
+  const { underlyings, timeframes } = data.options;
+  // India Fusion AI (tradeOnly) is not tested here: it has its own backtest on its screen.
+  const strategies = data.options.strategies.filter((s) => !s.tradeOnly);
   const [strategyIds, setStrategyIds] = useState(() => strategies.slice(0, 1).map((s) => s.id));
   const [chosenIndices, setChosenIndices] = useState(() => underlyings.slice(0, 1));
-  const [timeframe, setTimeframe] = useState(timeframes.includes(15) ? 15 : timeframes[0]);
+  /** Only what the user chose; the others use the strategy's own timeframe. */
+  const [frames, setFrames] = useState<Record<string, number>>({});
   /** Only what the user typed; until then the smallest number the strategies allow. */
   const [typedLots, setLots] = useState<string>();
   /** Only what the user typed; the others use the strategy's suggested buffer. */
   const [buffers, setBuffers] = useState<Record<string, string>>({});
+  /** Only what the user chose; 0 = the strategy's own target. */
+  const [targets, setTargets] = useState<Record<string, number>>({});
+  /** SL in index points for each index; '' = each strategy's own. */
+  const [stops, setStops] = useState<Record<string, string>>({});
   const [trail, setTrail] = useState(TRAIL_OFF);
   const [ichimoku, setIchimoku] = useState(ICHIMOKU_DEFAULT);
+  const [fvg, setFvg] = useState(() => fvgFromIndia({}));
   const [rows, setRows] = useState<Backtest[]>([]);
   const [unit, setUnit] = useState<Unit | null>(null);
   const [detail, setDetail] = useState<Backtest | null>(null);
@@ -93,9 +105,15 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   };
 
   const chosen = strategies.filter((s) => strategyIds.includes(s.id));
-  const frameOf = (s: IndiaStrategy) => (s.timeframes && !s.timeframes.includes(timeframe) ? s.timeframes[0] : timeframe);
+  const ownFrame = (s: IndiaStrategy) => {
+    const live = s.timeframes ?? timeframes;
+    return live.includes(15) ? 15 : live[0];
+  };
+  const frameOf = (s: IndiaStrategy) => frames[s.id] ?? ownFrame(s);
   const bufferOf = (s: IndiaStrategy) => buffers[s.id] ?? String(s.defaultSlBuffer ?? 5);
   const step = chosen.some((s) => s.evenLots) ? 2 : 1;
+  /** For the SL notes: the target, when every strategy has the same one. */
+  const sameTarget = chosen.every((s) => targets[s.id] === targets[chosen[0].id]) ? targets[chosen[0]?.id] ?? 0 : 0;
   const lots = typedLots ?? '2';
 
   const load = useCallback(async () => {
@@ -138,12 +156,13 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
 
   async function start() {
     await act(() => indiaFetch('backtests', token, 'POST', {
-      strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}) })),
+      strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}), ...(s.fvgEntries ? fvg : {}), ...(targets[s.id] ? { targetR: targets[s.id] } : {}) })),
       underlyings: chosenIndices, lots: Number(lots), from: from.trim(), to: to.trim(),
+      ...(chosenIndices.some((u) => Number(stops[u])) ? { stopPoints: Object.fromEntries(chosenIndices.filter((u) => Number(stops[u])).map((u) => [u, Number(stops[u])])) } : {}),
     }));
   }
 
-  const valid = chosen.length > 0 && chosenIndices.length > 0 && trailValid(trail)
+  const valid = chosen.length > 0 && chosenIndices.length > 0 && trailValid(trail) && chosenIndices.every((u) => stopValid(stops[u] ?? ''))
     && (!chosen.some((s) => s.configurable) || ichimokuValid(ichimoku))
     && /^[1-9]\d*$/.test(lots.trim()) && Number(lots) % step === 0
     && chosen.every((s) => /^\d+(\.\d+)?$/.test(bufferOf(s).trim()))
@@ -166,9 +185,29 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
           options={strategies.map((s) => ({ value: s.id, label: `${s.name}${s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}` }))}
         />
         <MultiChips label="Indices" chosen={chosenIndices} onChange={setChosenIndices} options={underlyings.map((u) => ({ value: u, label: u }))} />
-        {chosen.some((s) => !s.timeframes) ? (
-          <Chips label="Timeframe" value={timeframe} onChange={setTimeframe} options={timeframes.map((t) => ({ value: t, label: `${t}m` }))} />
-        ) : null}
+        {chosen.map((s) => (
+          <View key={s.id}>
+            <Chips
+              label={`Timeframe · ${s.name}`} value={frameOf(s)}
+              onChange={(value) => setFrames((current) => ({ ...current, [s.id]: value }))}
+              options={timeframes.map((t) => ({ value: t, label: t === ownFrame(s) ? `${t}m (default)` : `${t}m` }))}
+            />
+            {s.timeframes && !s.timeframes.includes(frameOf(s)) ? <Text style={styles.muted}>Live: {s.timeframes.join(', ')}m only</Text> : null}
+          </View>
+        ))}
+        {chosen.filter((s) => !s.fixedTarget).map((s) => (
+          <TargetField
+            key={s.id} label={`Target · ${s.name}`} value={targets[s.id] ?? 0}
+            onChange={(value) => setTargets((current) => ({ ...current, [s.id]: value }))}
+          />
+        ))}
+        {chosenIndices.map((u) => (
+          <StopField
+            key={u} label={`SL · ${u}`} value={stops[u] ?? ''} targetR={sameTarget}
+            onChange={(value) => setStops((current) => ({ ...current, [u]: value }))}
+          />
+        ))}
+        {chosenIndices.some((u) => stops[u]) ? <Text style={styles.muted}>Used for every chosen strategy. The SL buffer is not used with it.</Text> : null}
         <Chips
           label="Period (max 1 year)"
           value={to === daysAgo(1) ? PERIODS.find((p) => from === daysAgo(p.value))?.value ?? 0 : 0}
@@ -183,7 +222,7 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
           <Field label={step > 1 ? `Lots (${step}, ${2 * step}, ${3 * step}…)` : 'Lots'} value={lots} onChange={setLots} keyboardType="number-pad" />
           {chosen.map((s) => (
             <Field
-              key={s.id} label={`SL buffer · ${s.name} ${frameOf(s)}m`} value={bufferOf(s)} keyboardType="decimal-pad"
+              key={s.id} label={`SL buffer · ${s.name}`} value={bufferOf(s)} keyboardType="decimal-pad"
               onChange={(value) => setBuffers((current) => ({ ...current, [s.id]: value }))}
             />
           ))}
@@ -195,6 +234,12 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
           <View key={s.id} style={styles.field}>
             <Text style={styles.label}>{s.name} settings</Text>
             <IchimokuFields value={ichimoku} onChange={setIchimoku} options />
+          </View>
+        ))}
+        {chosen.filter((s) => s.fvgEntries).map((s) => (
+          <View key={s.id} style={styles.field}>
+            <Text style={styles.label}>{s.name} entries</Text>
+            <FvgFields value={fvg} onChange={setFvg} />
           </View>
         ))}
         <IndiaTrailFields value={trail} onChange={setTrail} />

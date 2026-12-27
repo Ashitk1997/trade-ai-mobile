@@ -14,6 +14,10 @@ export function trailText(t: TrailSettings): string {
 }
 
 export type IndiaTrade = TrailSettings & {
+  /** About what the option costs at the SL and the targets. */
+  premiumStop?: number;
+  premiumTarget1?: number;
+  premiumTarget?: number;
   /** Where the trailing stop is now (index level), once it has moved. */
   trailStop?: number;
   _id: string;
@@ -72,6 +76,10 @@ export type IndiaStrategy = {
   sellsByLots?: boolean;
   /** Has the Ichimoku settings (StrategyOptions). */
   configurable?: boolean;
+  /** Its FVG entries can be switched. */
+  fvgEntries?: boolean;
+  /** The user cannot choose another target. */
+  fixedTarget?: boolean;
   defaultSlBuffer?: number;
   /** Indices on which it trades only on expiry day. */
   expiryDayOnly?: string[];
@@ -200,6 +208,10 @@ export function loginReturn(params: Record<string, unknown> | null | undefined):
 /** HIGH: best option price since the entry, its points and rupees on the whole quantity. Not on older trades. */
 export type HighFields = { premiumHigh?: number; highPoints?: number; highPnl?: number };
 export type IndiaPosition = HighFields & {
+  /** About what the option costs at the SL and the targets. */
+  premiumStop?: number;
+  premiumTarget1?: number;
+  premiumTarget?: number;
   id: string;
   mode: 'PAPER' | 'LIVE';
   strategyId: string;
@@ -235,6 +247,10 @@ export type IndiaPosition = HighFields & {
   liveError?: string;
 };
 export type IndiaWaiting = {
+  /** About what the option costs at the SL and the targets. */
+  premiumStop?: number;
+  premiumTarget1?: number;
+  premiumTarget?: number;
   id: string;
   mode: 'PAPER' | 'LIVE';
   strategyName: string;

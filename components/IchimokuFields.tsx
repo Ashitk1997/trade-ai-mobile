@@ -4,8 +4,9 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import type { IchimokuInput } from '@/lib/ichimoku-options';
 
-/** 0 to 50 trades a day; 0 = no limit. */
-export const ichimokuValid = (value: IchimokuInput) => /^\d+$/.test(value.maxTradesPerDay.trim()) && Number(value.maxTradesPerDay) <= 50;
+/** 0 to 50 trades a day and an SL of 0 to 5% of the index; 0 = no limit. */
+export const ichimokuValid = (value: IchimokuInput) => /^\d+$/.test(value.maxTradesPerDay.trim()) && Number(value.maxTradesPerDay) <= 50
+  && /^\d+(\.\d+)?$/.test(value.maxStopPercent.trim()) && Number(value.maxStopPercent) <= 5;
 
 /** The Ichimoku Cloud settings. `options`: India, where BUY is a CE and SELL a PE. */
 export function IchimokuFields({ value, onChange, options = false }: {
@@ -36,6 +37,15 @@ export function IchimokuFields({ value, onChange, options = false }: {
         { value: 'BUY', label: options ? 'BUY only (CE)' : 'BUY only' },
         { value: 'SELL', label: options ? 'SELL only (PE)' : 'SELL only' },
       ], (tradeSide) => set({ tradeSide }))}
+      {options ? (
+        <View style={styles.field}>
+          <Text style={styles.label}>Max SL, % of the index (0 = no limit, up to 5). 0.2% is about 50 points of NIFTY.</Text>
+          <TextInput
+            accessibilityLabel="Max SL, percent of the index" style={styles.input} keyboardType="decimal-pad"
+            value={value.maxStopPercent} onChangeText={(maxStopPercent) => set({ maxStopPercent })}
+          />
+        </View>
+      ) : null}
       <View style={styles.field}>
         <Text style={styles.label}>Max trades a day (0 = no limit, up to 50)</Text>
         <TextInput

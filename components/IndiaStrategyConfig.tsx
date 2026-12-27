@@ -5,7 +5,11 @@ import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
 import { PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
-import { fromOptions, toOptions } from '@/lib/ichimoku-options';
+import { fvgFromIndia } from '@/lib/fvg-options';
+import { fromOptions, stopValid, toOptions } from '@/lib/ichimoku-options';
+import { StopField } from '@/components/StopField';
+import { TargetField } from '@/components/TargetField';
+import { FvgFields } from '@/components/FvgFields';
 import type { IndiaDeployment, IndiaStrategy } from '@/lib/india-auto-trade';
 import { lotStep } from '@/lib/india-index-picks';
 
@@ -19,15 +23,21 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
   const [lots, setLots] = useState(String(row.lots));
   const [buffer, setBuffer] = useState(String(row.slBufferPoints));
   const [options, setOptions] = useState(() => fromOptions(row));
+  const [targetR, setTargetR] = useState(row.targetR ?? 0);
+  const [stop, setStop] = useState(row.stopPoints ? String(row.stopPoints) : '');
+  const [fvg, setFvg] = useState(() => fvgFromIndia(row));
   const valid = /^[1-9]\d*$/.test(lots.trim()) && Number(lots) % step === 0
     && (strategy?.noSlBuffer || /^\d+(\.\d+)?$/.test(buffer.trim()))
-    && (!strategy?.configurable || ichimokuValid(options));
+    && (!strategy?.configurable || ichimokuValid(options))
+    && stopValid(stop);
 
   async function save() {
     const saved = await onSave({
       lots: Number(lots),
       ...(strategy?.noSlBuffer ? {} : { slBufferPoints: Number(buffer) }),
       ...(strategy?.configurable ? toOptions(options) : {}),
+      ...(strategy?.fvgEntries ? fvg : {}),
+      ...(strategy && !strategy.fixedTarget ? { targetR, stopPoints: Number(stop) || 0 } : {}),
     });
     if (saved) onClose();
   }
@@ -47,7 +57,12 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       </View>
       {liveMaxLots !== undefined && Number(lots) > liveMaxLots
         ? <Text style={styles.warn}>Live trading is limited to {liveMaxLots} lots. Raise it under Live trading.</Text> : null}
+      {strategy && !strategy.fixedTarget ? <StopField value={stop} onChange={setStop} targetR={targetR} /> : null}
+      {stop ? <Text style={styles.muted}>The SL buffer is not used with your own SL.</Text> : null}
+      {strategy && !strategy.fixedTarget ? <TargetField value={targetR} onChange={setTargetR} /> : null}
+      {row.trailRemoveTarget ? <Text style={styles.muted}>The target is not used: this strategy&apos;s trailing stop removes it.</Text> : null}
       {strategy?.configurable ? <IchimokuFields value={options} onChange={setOptions} options /> : null}
+        {strategy?.fvgEntries ? <FvgFields value={fvg} onChange={setFvg} /> : null}
       <Text style={styles.muted}>Used from the next trade. An open trade keeps its old settings.</Text>
       {valid ? null : <Text style={styles.warn}>Check the fields.</Text>}
       <View style={styles.row}>

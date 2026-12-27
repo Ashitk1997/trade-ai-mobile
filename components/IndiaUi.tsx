@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
+import { aboutPremium } from '@/lib/ichimoku-options';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
@@ -113,9 +114,9 @@ export function LevelBar({ trade: t }: { trade: IndiaTrade }) {
       </View>
       <View style={styles.levelLabels}>
         <Text style={styles.levelText}>
-          SL {t.trailStop ?? (t.target1Done ? t.spotEntry : t.spotStop)}{t.trailStop !== undefined ? ' (trail)' : t.target1Done ? ' (entry)' : ''}
+          SL {t.trailStop ?? (t.target1Done ? t.spotEntry : t.spotStop)}{t.trailStop !== undefined ? ' (trail)' : t.target1Done ? ' (entry)' : ''}{aboutPremium(t.premiumStop)}
         </Text>
-        <Text style={styles.levelText}>{t.spotTarget === undefined ? 'Own exits' : t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}`}</Text>
+        <Text style={styles.levelText}>{t.spotTarget === undefined ? 'Own exits' : t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}${aboutPremium(t.premiumTarget)}`}</Text>
       </View>
     </View>
   );

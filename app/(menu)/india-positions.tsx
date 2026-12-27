@@ -1,3 +1,4 @@
+import { aboutPremium } from '@/lib/ichimoku-options';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -267,7 +268,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <HighFacts row={row} />
                 <Text style={styles.charges}>{chargesText(row.charges, row.netPnl)}</Text>
                 <Text style={styles.levels}>
-                  Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`} · Now {num(row.lastSpot)}{row.partsSold ? ` · ${row.lotsSold} of ${row.lots} lots sold at ₹${num(row.partsPrice)}` : ''}
+                  Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''}{aboutPremium(row.premiumStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}${aboutPremium(row.premiumTarget)}`} · Now {num(row.lastSpot)}{row.partsSold ? ` · ${row.lotsSold} of ${row.lots} lots sold at ₹${num(row.partsPrice)}` : ''}
                 </Text>
                 {row.liveError ? <Text style={styles.error}>{row.liveError}</Text> : null}
                 <Pressable
@@ -298,7 +299,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <Badge label={row.mode} tone={row.mode === 'LIVE' ? 'warn' : 'neutral'} />
               </View>
               <Text style={styles.muted}>
-                {row.entryType === 'MARKET' ? 'Now, near' : row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} {num(row.spotEntry)} · SL {num(row.spotStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`}
+                {row.entryType === 'MARKET' ? 'Now, near' : row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} {num(row.spotEntry)} · SL {num(row.spotStop)}{aboutPremium(row.premiumStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}${aboutPremium(row.premiumTarget)}`}
               </Text>
               <View style={styles.facts}>
                 <Fact label="Qty" value={`${row.lots} ${row.lots === 1 ? 'lot' : 'lots'}`} />

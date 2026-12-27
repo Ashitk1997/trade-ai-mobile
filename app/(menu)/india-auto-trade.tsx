@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { IndiaBacktest } from '@/components/IndiaBacktest';
 import { IndiaPreview } from '@/components/IndiaPreview';
+import { TargetField } from '@/components/TargetField';
 import { IndiaStrategyConfig } from '@/components/IndiaStrategyConfig';
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { alpha, Badge, type BadgeTone, EmptyBox, LevelBar, SectionTitle } from '@/components/IndiaUi';
@@ -18,7 +19,7 @@ import { IndiaIndexPicker, IndiaStrategyPicker } from '@/components/IndiaIndexPi
 import {
   addForEach, combos, initialPicks, initialStrategies, joinResults, pickerNotes, picksValid, raisedNote, rowBody, type Combo,
 } from '@/lib/india-index-picks';
-import { changedOptions } from '@/lib/ichimoku-options';
+import { aboutPremium, changedOptions } from '@/lib/ichimoku-options';
 import { alertsFetch } from '@/lib/india-strategies';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
@@ -30,7 +31,7 @@ const REFRESH_MS = 3_000;
 
 type Act = (path: string, method: string, body?: unknown) => Promise<boolean>;
 type SectionProps = { data: IndiaOverview; busy: boolean; act: Act };
-type AddMany = (rows: Combo[], trail: Record<string, unknown>, alerts: boolean) => Promise<boolean>;
+type AddMany = (rows: Combo[], trail: Record<string, unknown>, targetR: number, alerts: boolean) => Promise<boolean>;
 
 /** Android reports the broker's return both as a link and as the browser result. Each id is used once. */
 const usedTokenIds = new Set<string>();
@@ -97,16 +98,16 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
   };
 
   /** One strategy row per ticked index, with `alerts` also a Telegram alert each; true when anything was added. */
-  const addMany: AddMany = async (rows, trail, alerts) => {
+  const addMany: AddMany = async (rows, trail, targetR, alerts) => {
     if (!token) return false;
     setBusy(true);
     setActionError('');
     setNotice('');
     try {
       const trades = await addForEach(
-        rows, (row) => indiaFetch('deployments', token, 'POST', { ...rowBody(row), ...trail }), alerts ? 'Auto trade' : '',
+        rows, (row) => indiaFetch('deployments', token, 'POST', { ...rowBody(row), ...trail, ...(targetR && !row.fixedTarget ? { targetR } : {}), ...(row.stopPoints ? { stopPoints: row.stopPoints } : {}) }), alerts ? 'Auto trade' : '',
       );
-      // Alerts go to the default Telegram group; the trailing stop is only for trading.
+      // Alerts go to the default Telegram group; the trailing stop, the SL and the target are only for trading.
       const sent = alerts
         ? await addForEach(rows.filter((row) => !row.tradeOnly), (row) => alertsFetch('settings', token, 'POST', rowBody(row)), 'Alerts')
         : { added: [], notice: '', error: '' };
@@ -295,7 +296,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                     <Text style={styles.quiet}>
                       {strategyName(t.strategyId)} · {t.timeframe}m
                       {isOpen && t.lastSpot !== undefined ? ` · Index ${t.lastSpot}` : ''}
-                      {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}`}
+                      {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}${aboutPremium(t.premiumTarget1)}`}
                       {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
                       {t.trailDistanceR === undefined ? '' : ` · Trail ${trailText(t)}`}
                     </Text>
@@ -569,12 +570,13 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
   const [picks, setPicks] = useState(() => initialPicks(underlyings));
   const [visible, setVisible] = useState(false);
   const [trail, setTrail] = useState(TRAIL_OFF);
+  const [targetR, setTargetR] = useState(0);
   const [alerts, setAlerts] = useState(false);
 
   if (!visible) return <PrimaryButton label="Add strategy" onPress={() => setVisible(true)} />;
 
   async function add() {
-    const added = await addMany(combos(strategies, picked, underlyings, picks), trailSettings(trail), alerts);
+    const added = await addMany(combos(strategies, picked, underlyings, picks), trailSettings(trail), targetR, alerts);
     if (added) setVisible(false);
   }
 
@@ -583,8 +585,10 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
       <Text style={styles.cardTitle}>Add strategy</Text>
       <IndiaStrategyPicker strategies={strategies} timeframes={timeframes} value={picked} onChange={setPicked} />
       <IndiaIndexPicker
-        underlyings={underlyings} value={picks} onChange={setPicks} withLots {...pickerNotes(strategies, picked)}
+        underlyings={underlyings} value={picks} onChange={setPicks} withLots stops={{ targetR }} {...pickerNotes(strategies, picked)}
       />
+      <TargetField value={targetR} onChange={setTargetR} />
+      {strategies.some((s) => s.fixedTarget && picked[s.id]?.on) ? <Text style={styles.muted}>India Fusion AI keeps its own SL and target.</Text> : null}
       <IndiaTrailFields value={trail} onChange={setTrail} />
       <View style={styles.row}>
         <View style={styles.flexText}>

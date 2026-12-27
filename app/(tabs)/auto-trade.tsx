@@ -20,6 +20,8 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
+import { FvgFields } from '@/components/FvgFields';
+import { FVG_DEFAULT, FVG_ID, fvgFromParams, fvgToParams } from '@/lib/fvg-options';
 import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
 import { fromParams, ICHIMOKU_DEFAULT, ICHIMOKU_ID, toParams } from '@/lib/ichimoku-options';
 import { LossGuardFields } from '@/components/LossGuardFields';
@@ -134,6 +136,7 @@ function AutoTradeScreen() {
   const [volumeText, setVolumeText] = useState(String(DEFAULT_VOLUME));
   const volume = Number(volumeText) || 0;
   const [ichimoku, setIchimoku] = useState(ICHIMOKU_DEFAULT);
+  const [fvg, setFvg] = useState(FVG_DEFAULT);
   const [runMode, setRunMode] = useState<EngineRunMode>('trade');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
@@ -175,6 +178,7 @@ function AutoTradeScreen() {
         setSymbol(row.symbol);
         setVolumeText(String(row.volume));
         setIchimoku(row.strategyId === ICHIMOKU_ID ? fromParams(row.strategyParams ?? {}) : ICHIMOKU_DEFAULT);
+        setFvg(row.strategyId === FVG_ID ? fvgFromParams(row.strategyParams ?? {}) : FVG_DEFAULT);
         setRunMode(runModeFromSession(row));
         setEnableTargetTrailing(row.enableTargetTrailing ?? true);
         setEnablePyramidLayers(row.enablePyramidLayers ?? false);
@@ -205,6 +209,7 @@ function AutoTradeScreen() {
         setSymbol(DEFAULT_SYMBOL);
         setVolumeText(String(DEFAULT_VOLUME));
         setIchimoku(ICHIMOKU_DEFAULT);
+        setFvg(FVG_DEFAULT);
         setRunMode('trade');
         setEnableTargetTrailing(true);
         setEnablePyramidLayers(false);
@@ -342,11 +347,11 @@ function AutoTradeScreen() {
     });
   }
 
-  /** The Ichimoku settings of the form, over the other parameters already saved for it. */
-  const ichimokuBody = (accountId: string) => {
-    if (strategyId !== ICHIMOKU_ID) return {};
+  /** The Ichimoku or FVG settings of the form, over the other parameters already saved for it. */
+  const strategyBody = (accountId: string) => {
+    if (strategyId !== ICHIMOKU_ID && strategyId !== FVG_ID) return {};
     const saved = sessionFor(accountId);
-    return { params: { ...(saved?.strategyId === ICHIMOKU_ID ? saved.strategyParams : {}), ...toParams(ichimoku) } };
+    return { params: { ...(saved?.strategyId === strategyId ? saved.strategyParams : {}), ...(strategyId === FVG_ID ? fvgToParams(fvg) : toParams(ichimoku)) } };
   };
   const formProblem = volume < 0.01 ? 'Volume must be 0.01 or more.'
     : strategyId === ICHIMOKU_ID && !ichimokuValid(ichimoku) ? 'Max trades a day must be 0 to 50.' : '';
@@ -402,7 +407,7 @@ function AutoTradeScreen() {
         symbol: sym,
         volume: vol,
         timeframe: tf,
-        ...(isEditing ? { ...exitSettingsBody, ...ichimokuBody(accountId) } : {}),
+        ...(isEditing ? { ...exitSettingsBody, ...strategyBody(accountId) } : {}),
       });
       setSessions((prev) => {
         const next = prev.filter((s) => s.accountId !== accountId);
@@ -461,7 +466,7 @@ function AutoTradeScreen() {
         timeframe,
         preserveRuntime: running,
         ...exitSettingsBody,
-        ...ichimokuBody(editAccountId),
+        ...strategyBody(editAccountId),
       });
       setSessions((prev) => {
         const next = prev.filter((s) => s.accountId !== editAccountId);
@@ -622,6 +627,16 @@ function AutoTradeScreen() {
                   the other side. Any lot size works. Settings are used from the next trade.
                 </Hint>
                 <IchimokuFields value={ichimoku} onChange={setIchimoku} />
+              </>
+            ) : null}
+
+            {strategyId === FVG_ID ? (
+              <>
+                <Hint>
+                  Choose which entries the robot takes. Breakaway is off by default because it lost in our tests. The SL is at most 10
+                  points and the whole trade closes at TP2. Settings are used from the next trade.
+                </Hint>
+                <FvgFields value={fvg} onChange={setFvg} />
               </>
             ) : null}
 

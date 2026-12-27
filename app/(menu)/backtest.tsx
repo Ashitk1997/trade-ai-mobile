@@ -9,9 +9,12 @@ import { ApiError, apiFetch } from '@/lib/api';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
-import { isCandlestickCatalogEntry } from '@/lib/candlestick-strategies';
+import { chartMinutesToCandlestickTf, isCandlestickCatalogEntry } from '@/lib/candlestick-strategies';
 import { priceDifferenceToPips } from '@/lib/pip-calculation';
 import { TipLabel } from '@/components/InfoTip';
+import { FvgFields } from '@/components/FvgFields';
+import { BACKTEST_TIMEFRAMES, backtestTimeframeForStrategy, hasFixedLiveTimeframe } from '@/lib/strategy-timeframes';
+import { FVG_DEFAULT, FVG_ID, fvgToParams } from '@/lib/fvg-options';
 
 
 type BrokerAccount = { id: string; brokerName: string; connectionStatus: string };
@@ -25,6 +28,13 @@ type BacktestSummary = {
   winRate: number;
   netPoints: number;
 };
+
+/** The part of the backtest report this screen shows. */
+type BacktestReport = { summary: { signals: number; wins: number; losses: number; winRate: number; netPoints: number }; historyNote: string };
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A date in India, `days` before today, as YYYY-MM-DD. */
+const daysAgo = (days: number) => new Date(Date.now() + 19_800_000 - days * 86_400_000).toISOString().slice(0, 10);
 
 export default function BacktestScreen() {
   const styles = useThemedStyles(createStyles);
@@ -52,8 +62,20 @@ export default function BacktestScreen() {
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
   const { strategy: picked } = useLocalSearchParams<{ strategy?: string }>();
   const [strategyId, setStrategyId] = useState('GOLD_SCALP');
+  /** Only what the user chose for a strategy; otherwise its own timeframe. */
+  const [frames, setFrames] = useState<Record<string, number>>({});
+  const [from, setFrom] = useState(() => daysAgo(30));
+  const [to, setTo] = useState(() => daysAgo(0));
+  const [resultNote, setResultNote] = useState('');
+  const [resultName, setResultName] = useState('');
+  const [fvg, setFvg] = useState(FVG_DEFAULT);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const candlestick = isCandlestickCatalogEntry(catalog.find((row) => row.id === strategyId));
+  const ownTimeframe = candlestick ? 15 : backtestTimeframeForStrategy(strategyId);
+  const timeframe = frames[strategyId] ?? ownTimeframe;
+  const labelOf = (value: number) => BACKTEST_TIMEFRAMES.find((row) => row.value === value)?.label ?? String(value);
 
   useEffect(() => {
     if (!token) return;
@@ -89,6 +111,10 @@ export default function BacktestScreen() {
       setError('Lots must be between 0.01 and 100 in 0.01 increments.');
       return;
     }
+    if (!candlestick && (!DAY.test(from.trim()) || !DAY.test(to.trim()) || from.trim() > to.trim())) {
+      setError('Enter the dates as YYYY-MM-DD, the start first.');
+      return;
+    }
     const inRange = (value: string, min: number, max: number, integer = false) => {
       const number = Number(value);
       return value.trim() !== '' && Number.isFinite(number) && number >= min && number <= max && (!integer || Number.isInteger(number));
@@ -110,14 +136,15 @@ export default function BacktestScreen() {
     setError('');
     setResult(null);
     try {
-      const picked = catalog.find((row) => row.id === strategyId);
-      if (isCandlestickCatalogEntry(picked)) {
+      setResultName(`${catalog.find((row) => row.id === strategyId)?.name ?? strategyId} · ${labelOf(timeframe)}`);
+      setResultNote('');
+      if (candlestick) {
         const cs = await apiFetch<{ report: BacktestSummary & { netProfit: number; winRate: number } }>(
           `/candlestick-strategies/${strategyId}/backtest`,
           {
             token,
             method: 'POST',
-            body: JSON.stringify({ accountId, symbol: 'XAUUSD', timeframe: '15M' }),
+            body: JSON.stringify({ accountId, symbol: 'XAUUSD', timeframe: chartMinutesToCandlestickTf(timeframe) }),
           },
         );
         setResult({
@@ -130,15 +157,19 @@ export default function BacktestScreen() {
         setResultStopLoss(null);
         return;
       }
-      const payload = await apiFetch<BacktestSummary>('/strategies/backtest', {
+      const payload = await apiFetch<BacktestReport>('/strategies/backtest-report', {
         token,
         method: 'POST',
         body: JSON.stringify({
           accountId,
-          strategyId: 'GOLD_SCALP',
+          strategyId,
           symbol: 'XAUUSD',
-          timeframe: 16388,
-          params: { stopLossPoints: stopLossNum },
+          timeframe,
+          fromDate: from.trim(),
+          toDate: to.trim(),
+          exitMode: 'ALL',
+          ...(strategyId === 'SMC_GOLD_CHALLENGE' ? {} : { maxStopLossPoints: stopLossNum }),
+          ...(strategyId === FVG_ID ? { params: fvgToParams(fvg) } : {}),
           lots: lotsNum,
           ...(protectionMode === 'OFF' ? {} : {
             profitProtection: {
@@ -154,10 +185,11 @@ export default function BacktestScreen() {
               maxCycles: protectionMode === 'TELEGRAM' && reEntryEnabled ? Number(maxCycles) : 0,
             },
           }),
-          maxBars: 400,
         }),
       });
-      setResult(payload);
+      const { signals, ...summary } = payload.summary;
+      setResult({ ...summary, totalTrades: signals });
+      setResultNote(payload.historyNote);
       setResultStopLoss(stopLossNum);
       setResultLots(lotsNum);
       setResultProtection(protectionMode);
@@ -168,7 +200,7 @@ export default function BacktestScreen() {
     } finally {
       setBusy(false);
     }
-  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles, catalog, strategyId]);
+  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles, catalog, strategyId, candlestick, timeframe, from, to, fvg]);
 
   return (
     <Screen scroll>
@@ -190,6 +222,33 @@ export default function BacktestScreen() {
             ))}
           </Picker>
         </View>
+        <Text style={styles.label}>Timeframe</Text>
+        <View style={styles.pickerWrap}>
+          <Picker
+            selectedValue={timeframe}
+            onValueChange={(value) => setFrames((current) => ({ ...current, [strategyId]: Number(value) }))}
+            dropdownIconColor={colors.mint}
+            style={styles.picker}
+          >
+            {BACKTEST_TIMEFRAMES.map((row) => (
+              <Picker.Item key={row.value} label={row.value === ownTimeframe ? `${row.label} (default)` : row.label} value={row.value} />
+            ))}
+          </Picker>
+        </View>
+        {!candlestick && timeframe !== ownTimeframe && hasFixedLiveTimeframe(strategyId) ? (
+          <Text style={styles.label}>Live alerts and auto trade run this strategy on {labelOf(ownTimeframe)} only. This timeframe is for the backtest.</Text>
+        ) : null}
+        {!candlestick && timeframe === 1 ? (
+          <Text style={styles.label}>M1: only about the last 14 trading days of the chosen dates are tested, and it can take up to a minute.</Text>
+        ) : null}
+        {!candlestick ? (
+          <>
+            <Text style={styles.label}>From (YYYY-MM-DD)</Text>
+            <TextInput value={from} onChangeText={setFrom} autoCorrect={false} style={styles.input} />
+            <Text style={styles.label}>To (YYYY-MM-DD)</Text>
+            <TextInput value={to} onChangeText={setTo} autoCorrect={false} style={styles.input} />
+          </>
+        ) : null}
         <Text style={styles.label}>Broker account</Text>
         <View style={styles.pickerWrap}>
           <Picker
@@ -215,6 +274,7 @@ export default function BacktestScreen() {
         <Text style={styles.label}>Pips: XAUUSD 0.1 · JPY 0.01 · other 0.0001 per pip. USD P/L unchanged.</Text>
         <Text style={styles.label}>Lots</Text>
         <TextInput value={lots} onChangeText={setLots} keyboardType="decimal-pad" style={styles.input} />
+        {strategyId === FVG_ID ? <FvgFields value={fvg} onChange={setFvg} /> : null}
         <TipLabel k="ppMain" style={styles.label}>Profit protection</TipLabel>
         <View style={styles.pickerWrap}>
           <Picker selectedValue={protectionMode} onValueChange={(value) => {
@@ -262,13 +322,15 @@ export default function BacktestScreen() {
 
       {result && (
         <Card>
-          <Text style={styles.stat}>Max SL tested: {resultStopLoss} price points</Text>
+          <Text style={styles.stat}>{resultName}</Text>
+          {resultStopLoss === null ? null : <Text style={styles.stat}>Max SL tested: {resultStopLoss} price points</Text>}
           <Text style={styles.stat}>Protection: {resultProtection === 'OFF' ? 'Off' : resultProtection}</Text>
           {resultProtectionDetails ? <Text style={styles.stat}>{resultProtectionDetails}</Text> : null}
           <Text style={styles.stat}>Trades: {result.totalTrades}</Text>
           <Text style={styles.stat}>Wins / losses: {result.wins} / {result.losses}</Text>
           <Text style={styles.stat}>Win rate: {result.winRate.toFixed(1)}%</Text>
           <Text style={styles.stat}>Net points: {result.netPoints.toFixed(1)}</Text>
+          {resultNote ? <Text style={styles.label}>{resultNote}</Text> : null}
           <Text style={styles.stat}>Net pips: {priceDifferenceToPips('XAUUSD', result.netPoints).toFixed(1)}</Text>
           {resultProtection !== 'OFF' ? (
             <Text style={styles.stat}>Estimated closed P/L: ${(result.netPoints * resultLots * 100).toFixed(2)} (no spread, commission or slippage)</Text>

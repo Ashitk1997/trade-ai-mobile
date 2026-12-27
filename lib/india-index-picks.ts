@@ -1,3 +1,5 @@
+import { stopValid } from '@/lib/ichimoku-options';
+
 /** A strategy as the add forms need it (alerts and auto trade send the same fields). */
 export type PickableStrategy = {
   id: string; name: string; side: string; summary?: string;
@@ -8,6 +10,8 @@ export type PickableStrategy = {
   noSlBuffer?: boolean;
   /** The opposite call closes the open trade and buys the other side. */
   reverses?: boolean;
+  /** The user cannot choose another SL or target. */
+  fixedTarget?: boolean;
   /** Auto trade only, not in India alerts. */
   tradeOnly?: boolean;
   /** Needs a plan feature this user does not have. */
@@ -15,7 +19,7 @@ export type PickableStrategy = {
   feature?: string;
 };
 /** What the form holds per index, as typed. An empty buffer means each strategy's own. */
-export type IndexPickInput = { on: boolean; lots: string; buffer: string };
+export type IndexPickInput = { on: boolean; lots: string; buffer: string; /** Auto trade: SL in index points, as typed; empty = each strategy's own. */ stop?: string };
 export type IndexPicks = Record<string, IndexPickInput>;
 /** What the form holds per strategy. */
 export type StrategyPicks = Record<string, { on: boolean; timeframe: number; until?: string }>;
@@ -27,6 +31,9 @@ export type Combo = {
   entryUntil?: string;
   /** Auto trade only, not in India alerts. */
   tradeOnly?: boolean;
+  fixedTarget?: boolean;
+  /** Auto trade only: the user's SL in index points. */
+  stopPoints?: number;
 };
 
 /** 15 minutes when the strategy allows it, else its first timeframe. */
@@ -67,6 +74,7 @@ export function combos(strategies: PickableStrategy[], picked: StrategyPicks, un
       lotsRaised: lots !== typed,
       ...(strategy.entryUntil?.length ? { entryUntil: picked[strategy.id].until ?? strategy.entryUntil[0] } : {}),
       ...(strategy.tradeOnly ? { tradeOnly: true } : {}),
+      ...(strategy.fixedTarget ? { fixedTarget: true } : Number(picks[underlying].stop) ? { stopPoints: Number(picks[underlying].stop) } : {}),
     };
   }));
 }
@@ -75,7 +83,7 @@ export function combos(strategies: PickableStrategy[], picked: StrategyPicks, un
 export function picksValid(picked: StrategyPicks, underlyings: string[], picks: IndexPicks): boolean {
   const on = underlyings.filter((u) => picks[u]?.on);
   return Object.values(picked).some((s) => s.on) && on.length > 0 && on.every((u) => /^[1-9]\d*$/.test(picks[u].lots.trim())
-    && (picks[u].buffer.trim() === '' || /^\d+(\.\d+)?$/.test(picks[u].buffer.trim())));
+    && (picks[u].buffer.trim() === '' || /^\d+(\.\d+)?$/.test(picks[u].buffer.trim())) && stopValid(picks[u].stop ?? ''));
 }
 
 /** For the index picker: expiry-day-only strategies per index, and those that need even lots. */
