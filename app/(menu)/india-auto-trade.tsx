@@ -301,6 +301,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                       {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
                       {t.trailDistanceR === undefined ? '' : ` · Trail ${trailText(t)}`}
                     </Text>
+                    {t.orderText ? <Text style={styles.muted}>{t.orderText}</Text> : null}
                     {t.mode === 'LIVE' && t.liveError ? <Text style={styles.loss}>{t.liveError}</Text> : null}
                   </View>
                 );
@@ -312,6 +313,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                     <OptionName trade={t} />
                     <Badge label={exitLabel(t.exitReason)} tone="bad" />
                   </View>
+                  {t.orderText ? <Text style={styles.muted}>{t.orderText}</Text> : null}
                   {t.liveError ? <Text style={styles.loss}>{t.liveError}</Text> : null}
                   <Text style={styles.quiet}>{strategyName(t.strategyId)} · {t.timeframe}m · {t.lots} {t.lots === 1 ? 'lot' : 'lots'} · {istTime(t.updatedAt)}</Text>
                 </View>

@@ -270,6 +270,7 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <Text style={styles.levels}>
                   Index SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''}{aboutPremium(row.premiumStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}${aboutPremium(row.premiumTarget)}`} · Now {num(row.lastSpot)}{row.partsSold ? ` · ${row.lotsSold} of ${row.lots} lots sold at ₹${num(row.partsPrice)}` : ''}
                 </Text>
+                {row.orderText ? <Text style={styles.muted}>{row.orderText}</Text> : null}
                 {row.liveError ? <Text style={styles.error}>{row.liveError}</Text> : null}
                 <Pressable
                   accessibilityRole="button" accessibilityLabel={`Close ${row.contract}`}
@@ -306,6 +307,8 @@ export default function IndiaPositionsScreen({ header }: { header?: ReactNode } 
                 <Fact label="Est. premium" value={row.premium === undefined ? '—' : `~₹${num(row.premium)}`} />
                 <Fact label="Capital" value={row.capital === undefined ? '—' : `~${money(row.capital)}`} />
               </View>
+              {row.orderText ? <Text style={styles.muted}>{row.orderText}</Text> : null}
+              {row.liveError ? <Text style={styles.error}>{row.liveError}</Text> : null}
               <Pressable
                 accessibilityRole="button" accessibilityLabel={`Cancel ${row.underlying} setup`}
                 disabled={busy} onPress={() => void cancelOne(row.id)}

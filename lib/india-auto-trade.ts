@@ -56,6 +56,8 @@ export type IndiaTrade = TrailSettings & {
   mode?: 'PAPER' | 'LIVE';
   /** Live: ENTERING = buy order working, EXITING = selling. */
   liveStep?: 'ENTERING' | 'HOLDING' | 'EXITING';
+  /** Live: where the last order stands at the broker, with its number. */
+  orderText?: string;
   /** Live: the last problem with the broker's orders. */
   liveError?: string;
 };
@@ -112,7 +114,7 @@ export type IndiaDeployment = TrailSettings & StrategyOptions & {
 /** A live setup that was not bought, with the broker's reason. */
 export type RefusedTrade = {
   _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; lots: number;
-  strike?: number; expiry?: string; exitReason?: string; liveError?: string; updatedAt?: string;
+  strike?: number; expiry?: string; exitReason?: string; liveError?: string; orderText?: string; updatedAt?: string;
 };
 /** What the test order did, step by step. `attention`: something may still be open at the broker. */
 export type OrderTestResult = { ok: boolean; attention: boolean; steps: { name: string; ok: boolean; detail: string }[] };
@@ -254,9 +256,14 @@ export type IndiaPosition = HighFields & {
   partsPrice?: number;
   entryAt?: string;
   closing: boolean;
+  /** Live: where the last order stands at the broker, with its number. */
+  orderText?: string;
   liveError?: string;
 };
 export type IndiaWaiting = {
+  /** Live: where the last order stands at the broker, with its number. */
+  orderText?: string;
+  liveError?: string;
   /** About what the option costs at the SL and the targets. */
   premiumStop?: number;
   premiumTarget1?: number;
