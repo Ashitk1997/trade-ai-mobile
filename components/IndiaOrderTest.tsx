@@ -50,7 +50,7 @@ export function IndiaOrderTest({ underlyings, brokerName, token, busy }: {
     <Card>
       <Text style={styles.title}>Test order</Text>
       <Text style={styles.muted}>
-        Checks whether orders reach {brokerName}. It sends one real buy order for 1 lot, 20% below the market price so that it should not be
+        Checks whether orders reach {brokerName}. It sends one real buy order for 1 lot, about 15% below the market price so that it should not be
         filled, and cancels it within seconds. {brokerName} needs enough free funds for that lot. Works while the market is open.
       </Text>
       {chips(underlyings, underlying, setUnderlying)}
@@ -72,7 +72,7 @@ export function IndiaOrderTest({ underlyings, brokerName, token, busy }: {
       <ConfirmActionModal
         visible={confirm}
         title={`Send a test order to ${brokerName}?`}
-        message={`One real buy order: 1 lot ${underlying} ${optionType}, at the money, 20% below the market price. It is cancelled within seconds. If the price falls that far in that moment, the option is bought and you have to sell it in ${brokerName}.`}
+        message={`One real buy order: 1 lot ${underlying} ${optionType}, at the money, about 15% below the market price. It is cancelled within seconds. If the price falls that far in that moment, the option is bought and you have to sell it in ${brokerName}.`}
         confirmLabel="Send test order"
         onClose={() => setConfirm(false)}
         onConfirm={() => void run()}
