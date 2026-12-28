@@ -104,7 +104,7 @@ export type IndiaDeployment = TrailSettings & StrategyOptions & {
   slBufferPoints: number;
   enabled: boolean;
   lastError?: string;
-  stats: Stats;
+  /** Why a setup others wait for is not taken here now. */ note?: string; stats: Stats;
   /** LIVE: real orders with the broker. */
   mode?: 'PAPER' | 'LIVE';
   /** India Fusion AI: no new trade from this IST time. */

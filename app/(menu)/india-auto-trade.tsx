@@ -395,6 +395,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                         </Text>
                       </Pressable>
                     ) : null}
+                    {row.enabled && row.note && !row.lastError ? <Text style={styles.quiet}>{row.note}</Text> : null}
                     {row.enabled && row.lastError ? <Text style={styles.loss}>{row.lastError}</Text> : null}
                     {!row.enabled && !data.account ? <Text style={styles.quiet}>Connect a broker to start.</Text> : null}
                   </View>
