@@ -109,6 +109,14 @@ export type IndiaDeployment = TrailSettings & StrategyOptions & {
   entryUntil?: string;
 };
 
+/** A live setup that was not bought, with the broker's reason. */
+export type RefusedTrade = {
+  _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; lots: number;
+  strike?: number; expiry?: string; exitReason?: string; liveError?: string; updatedAt?: string;
+};
+/** What the test order did, step by step. `attention`: something may still be open at the broker. */
+export type OrderTestResult = { ok: boolean; attention: boolean; steps: { name: string; ok: boolean; detail: string }[] };
+
 export type IndiaOverview = {
   /** false: the plan has no India auto trade. Nothing new starts; open trades are still managed. */
   planAllowed: boolean;
@@ -134,6 +142,8 @@ export type IndiaOverview = {
   deployments: IndiaDeployment[];
   active: IndiaTrade[];
   history: IndiaTrade[];
+  /** Live setups of the last week that were not bought. Missing from an older API. */
+  refused?: RefusedTrade[];
   totals: Stats;
 };
 

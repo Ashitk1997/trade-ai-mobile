@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { IndiaBacktest } from '@/components/IndiaBacktest';
+import { IndiaOrderTest } from '@/components/IndiaOrderTest';
 import { IndiaPreview } from '@/components/IndiaPreview';
 import { TargetField } from '@/components/TargetField';
 import { IndiaStrategyConfig } from '@/components/IndiaStrategyConfig';
@@ -304,6 +305,17 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                   </View>
                 );
               })}
+              {data.refused?.length ? <SectionTitle title="Live orders not placed or filled (7 days)" /> : null}
+              {data.refused?.map((t) => (
+                <View key={t._id} style={[styles.trade, styles.tradeDown]}>
+                  <View style={styles.row}>
+                    <OptionName trade={t} />
+                    <Badge label={exitLabel(t.exitReason)} tone="bad" />
+                  </View>
+                  {t.liveError ? <Text style={styles.loss}>{t.liveError}</Text> : null}
+                  <Text style={styles.quiet}>{strategyName(t.strategyId)} · {t.timeframe}m · {t.lots} {t.lots === 1 ? 'lot' : 'lots'} · {istTime(t.updatedAt)}</Text>
+                </View>
+              ))}
             </>
           ) : null}
 
@@ -387,6 +399,9 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                 );
               })}
               {showLive && data.live ? <LiveLimits data={data} busy={busy} act={act} /> : null}
+              {data.account && token ? (
+                <IndiaOrderTest underlyings={data.options.underlyings} brokerName={brokerName} token={token} busy={busy} />
+              ) : null}
               <AddStrategy data={data} busy={busy} act={act} addMany={addMany} />
             </>
           ) : null}
@@ -467,7 +482,7 @@ function IndexChip({ underlying }: { underlying: string }) {
 }
 
 /** Index and option, e.g. NIFTY · 25700 CE · 22 Dec. */
-function OptionName({ trade: t }: { trade: IndiaTrade }) {
+function OptionName({ trade: t }: { trade: Pick<IndiaTrade, 'side' | 'underlying' | 'strike' | 'expiry'> }) {
   const styles = useThemedStyles(createStyles);
   const ce = t.side === 'BUY';
   return (
