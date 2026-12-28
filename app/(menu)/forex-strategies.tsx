@@ -40,6 +40,7 @@ export default function ForexStrategiesScreen() {
   const on = data?.settings.filter((row) => row.enabled).length ?? 0;
   const live = data?.signals.filter((s) => s.status === 'WAITING' || s.status === 'OPEN').length ?? 0;
   const chatSet = Boolean(data?.channel.telegramChatId);
+  const freePrices = data?.feedSource === 'FREE';
   const text = query.trim().toLowerCase();
   const shown = (data?.options.strategies ?? []).filter((s) => (filter === 'all' || s.kind === filter)
     && (!text || s.name.toLowerCase().includes(text) || s.summary.toLowerCase().includes(text) || s.code.toLowerCase().includes(text)));
@@ -55,7 +56,7 @@ export default function ForexStrategiesScreen() {
           <View style={styles.bar}>
             <Text style={styles.barTitle}>Forex Strategies</Text>
             <View style={styles.pills}>
-              <Badge label={data.feedConnected ? '● MT5 prices on' : '● MT5 prices off'} tone={data.feedConnected ? 'good' : 'bad'} />
+              <Badge label={freePrices ? '● Free prices on' : data.feedConnected ? '● MT5 prices on' : '● Prices off'} tone={data.feedConnected || freePrices ? 'good' : 'bad'} />
               <Badge label={chatSet ? 'Telegram set' : 'No Telegram chat'} tone={chatSet ? 'good' : 'bad'} />
             </View>
             <View style={styles.barStats}>
@@ -64,6 +65,12 @@ export default function ForexStrategiesScreen() {
               <BarStat label="Strategies" value={`${data.options.strategies.length}`} />
             </View>
           </View>
+
+          {freePrices ? (
+            <EmptyBox>
+              MT5 prices are not available, so alerts use free prices. They can differ a little from your broker, and no MT5 order is placed from them. MT5 is used again as soon as it is back.
+            </EmptyBox>
+          ) : null}
 
           <View style={styles.tabs} accessibilityRole="tablist">
             {([

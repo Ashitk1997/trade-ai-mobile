@@ -97,10 +97,7 @@ export default function BacktestScreen() {
   }, [token, picked]);
 
   const run = useCallback(async () => {
-    if (!token || !accountId) {
-      setError('Connect a broker account on web or mobile first.');
-      return;
-    }
+    if (!token) return;
     const stopLossNum = Number(stopLoss);
     if (!stopLoss.trim() || !Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000) {
       setError('Stop loss must be between 0.1 and 5000 price points.');
@@ -139,12 +136,12 @@ export default function BacktestScreen() {
       setResultName(`${catalog.find((row) => row.id === strategyId)?.name ?? strategyId} · ${labelOf(timeframe)}`);
       setResultNote('');
       if (candlestick) {
-        const cs = await apiFetch<{ report: BacktestSummary & { netProfit: number; winRate: number } }>(
+        const cs = await apiFetch<{ dataSource?: string; report: BacktestSummary & { netProfit: number; winRate: number } }>(
           `/candlestick-strategies/${strategyId}/backtest`,
           {
             token,
             method: 'POST',
-            body: JSON.stringify({ accountId, symbol: 'XAUUSD', timeframe: chartMinutesToCandlestickTf(timeframe) }),
+            body: JSON.stringify({ ...(accountId ? { accountId } : {}), symbol: 'XAUUSD', timeframe: chartMinutesToCandlestickTf(timeframe) }),
           },
         );
         setResult({
@@ -154,6 +151,7 @@ export default function BacktestScreen() {
           winRate: cs.report.winRate * 100,
           netPoints: cs.report.netProfit,
         });
+        if (cs.dataSource && cs.dataSource !== 'MT5') setResultNote(`Candle source: ${cs.dataSource}. Connect MT5 for your broker's candles.`);
         setResultStopLoss(null);
         return;
       }
@@ -161,7 +159,7 @@ export default function BacktestScreen() {
         token,
         method: 'POST',
         body: JSON.stringify({
-          accountId,
+          ...(accountId ? { accountId } : {}),
           strategyId,
           symbol: 'XAUUSD',
           timeframe,
@@ -250,6 +248,9 @@ export default function BacktestScreen() {
           </>
         ) : null}
         <Text style={styles.label}>Broker account</Text>
+        {accounts.some((a) => a.connectionStatus === 'CONNECTED') ? null : (
+          <Text style={styles.label}>No MT5 account is connected: the backtest uses free data (Yahoo). Gold is then the futures price.</Text>
+        )}
         <View style={styles.pickerWrap}>
           <Picker
             selectedValue={accountId}
@@ -257,6 +258,7 @@ export default function BacktestScreen() {
             dropdownIconColor={colors.mint}
             style={styles.picker}
           >
+            {accounts.length === 0 ? <Picker.Item label="Free data (no MT5 account)" value="" /> : null}
             {accounts.map((a) => (
               <Picker.Item key={a.id} label={`${a.brokerName} (${a.connectionStatus})`} value={a.id} />
             ))}

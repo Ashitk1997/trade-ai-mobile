@@ -29,7 +29,7 @@ export type ForexAlertSignal = {
   createdAt?: string; entryAt?: string; exitAt?: string;
 };
 export type ForexAlertsOverview = {
-  planAllowed: boolean; feedConnected: boolean; telegramConfigured: boolean;
+  planAllowed: boolean; feedConnected: boolean; feedSource?: 'MT5' | 'FREE' | 'OFF'; telegramConfigured: boolean;
   channel: { telegramChatId: string; freeChatId: string; premiumLink: string; reportDay: string; reportError: string };
   options: { strategies: ForexStrategy[]; symbols: string[] };
   accounts: { id: string; label: string }[];
