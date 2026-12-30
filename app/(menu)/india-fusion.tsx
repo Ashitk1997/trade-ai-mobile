@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { alpha, Badge, EmptyBox, HeroCard, Kicker, SectionTitle } from '@/components/IndiaUi';
+import { IndiaFusionAutoTrade } from '@/components/IndiaFusionAutoTrade';
 import { IndiaFusionBacktest } from '@/components/IndiaFusionBacktest';
 import { ChatPicker, type TelegramChat } from '@/components/TelegramChatPicker';
 import { TelegramOnly } from '@/components/TelegramOnly';
@@ -88,7 +89,7 @@ export default function IndiaFusionScreen() {
     try {
       const saved = await fusionFetch<FusionSetting>('settings', token, 'PUT', {
         enabled: next.enabled, underlyings: next.underlyings, telegramChatId: next.telegramChatId, aiExplain: next.aiExplain,
-        alertUntil: next.alertUntil,
+        alertUntil: next.alertUntil, slTrail: Boolean(next.slTrail),
       });
       setDraft(saved);
       setNotice('Saved.');
@@ -231,6 +232,10 @@ export default function IndiaFusionScreen() {
             })}
           </View>
         </View>
+        <SettingRow title="SL trail at TP1" hint="At TP1 the SL moves to the entry. New alerts and paper trades only">
+          <Switch value={Boolean(draft.slTrail)} disabled={busy !== ''} onValueChange={(value) => void save({ slTrail: value })}
+            trackColor={{ true: colors.accent, false: colors.line }} />
+        </SettingRow>
         <SettingRow title="AI explanation" hint={data.aiAvailable ? 'Short reason added to each alert' : 'No AI key on the server'}>
           <Switch value={draft.aiExplain} disabled={busy !== '' || !data.aiAvailable} onValueChange={(value) => void save({ aiExplain: value })}
             trackColor={{ true: colors.accent, false: colors.line }} />
@@ -252,14 +257,7 @@ export default function IndiaFusionScreen() {
         <Hint>{`A new BUY CE / BUY PE is sent from 9:30 AM to ${alertUntilLabel(draft.alertUntil)}, at most every 15 minutes per index.`}</Hint>
       </Card>
 
-      <Card>
-        <SectionTitle title="Auto trade with your broker" />
-        <Hint>
-          Add India Fusion AI as a strategy under Indian Market → Auto trade: pick the indices, lots and entries till 1 PM or 3:15 PM.
-          Paper first; live only when live trading is open. It uses the candle score only, the same as the backtest.
-        </Hint>
-        <PrimaryButton label="Open Auto trade" onPress={() => router.push('/(menu)/india-auto-trade')} />
-      </Card>
+      {token ? <IndiaFusionAutoTrade token={token} /> : null}
 
       <Card>
         <SectionTitle title="Alerts sent" count={data.alerts.length} />
@@ -548,7 +546,7 @@ function OpenTrade({ trade }: { trade: FusionTrade }) {
         <View style={[styles.trackNow, { left: `${place(now)}%`, backgroundColor: color, shadowColor: color }]} />
       </View>
       <View style={styles.trackLabels}>
-        <Text style={[styles.muted, { color: colors.danger }]}>SL {num(trade.spotStop)}</Text>
+        <Text style={[styles.muted, { color: colors.danger }]}>{trade.slTrail && trade.target1Done ? `SL at entry ${num(trade.spotEntry)}` : `SL ${num(trade.spotStop)}`}</Text>
         <Text style={styles.muted}>TP1 {num(trade.spotTarget1)}{trade.target1Done ? ' ✓' : ''}</Text>
         <Text style={[styles.muted, { color: colors.accent }]}>TP2 {num(trade.spotTarget2)}</Text>
       </View>

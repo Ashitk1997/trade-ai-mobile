@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator, Switch, Text, View } from 'react-native';
 
 import { LossGuardFields } from '@/components/LossGuardFields';
 import { ProfitProtectFields } from '@/components/ProfitProtectFields';
@@ -18,7 +18,7 @@ import {
 } from '@/lib/profit-protect-types';
 
 type FusionAccountRow = { accountId: string; volume: number; profitProtect?: ProfitProtectSettings };
-type FusionSettings = { mt5AutoTradeEnabled?: boolean; mt5AutoTradeAccounts?: FusionAccountRow[] };
+type FusionSettings = { slTrail?: boolean; mt5AutoTradeEnabled?: boolean; mt5AutoTradeAccounts?: FusionAccountRow[] };
 
 /** Same defaults as the API (fusion-ai-profit-protect.ts) for an account saved without settings. */
 const FUSION_DEFAULTS: ProfitProtectSettings = {
@@ -98,12 +98,38 @@ export function FusionProtectionCard() {
     }
   }
 
+  async function saveSlTrail(slTrail: boolean) {
+    if (!token) return;
+    setBusy(true);
+    setMsg('');
+    setError('');
+    try {
+      setSettings(await apiFetch<FusionSettings>('/fusion-agent/settings', { method: 'PATCH', token, body: JSON.stringify({ slTrail }) }));
+      setMsg(`SL trail is ${slTrail ? 'on' : 'off'} for new alerts and trades.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save Fusion settings');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const count = settings?.mt5AutoTradeAccounts?.length ?? 0;
   const patch = (part: Partial<ProfitProtectForm>) => setForm((f) => (f ? { ...f, ...part } : f));
   return (
     <Card>
       <Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>Fusion MT5 protection</Text>
       {error ? <Text style={{ color: colors.danger, marginTop: 6 }}>{error}</Text> : null}
+      {msg ? <Text style={{ color: colors.mint, marginTop: 6, fontSize: 12 }}>{msg}</Text> : null}
+      {settings ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontWeight: '700' }}>SL trail at TP1</Text>
+            <Hint>At TP1 the SL moves to the entry. MT5 trades also close 50%; 0.01 lot is held whole. New alerts and trades only.</Hint>
+          </View>
+          <Switch value={Boolean(settings.slTrail)} disabled={busy} onValueChange={(value) => void saveSlTrail(value)}
+            trackColor={{ true: colors.accent, false: colors.line }} />
+        </View>
+      ) : null}
       {!settings || !form ? (
         error ? <PrimaryButton label="Try again" variant="ghost" onPress={() => void load()} /> : <ActivityIndicator color={colors.accent} />
       ) : count === 0 ? (
@@ -113,10 +139,10 @@ export function FusionProtectionCard() {
           <Hint>
             {`Auto-trade is ${settings.mt5AutoTradeEnabled ? 'ON' : 'OFF'} · ${count} account(s). One set of settings is used for all of them. Accounts, lots and on/off are changed on web.`}
           </Hint>
+          {settings.slTrail ? <Hint>SL trail is on: new trades do not use the profit booking below. SL protection still works.</Hint> : null}
           <ProfitProtectFields form={form} onChange={patch} disabled={busy} fusion />
           <LossGuardFields value={form.lossGuard ?? EMPTY_LOSS_GUARD_FORM} onChange={(lossGuard) => patch({ lossGuard })} disabled={busy} />
           <ReentrySlBySymbol rows={form.reEntrySlBySymbol ?? []} onChange={(reEntrySlBySymbol) => patch({ reEntrySlBySymbol })} disabled={busy} />
-          {msg ? <Text style={{ color: colors.mint, marginTop: 8, fontSize: 12 }}>{msg}</Text> : null}
           <PrimaryButton label="Save protection" variant="mint" loading={busy} disabled={busy} onPress={() => void save()} />
         </>
       )}

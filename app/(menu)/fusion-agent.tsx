@@ -85,16 +85,15 @@ export default function FusionAgentScreen() {
 
   const load = useCallback(async () => {
     if (!token) return;
-    const [st, al, j, n] = await Promise.all([
-      apiFetch<FusionStatus>('/fusion-agent/status', { token, skipLoader: true }),
-      apiFetch<FusionAlert[]>('/fusion-agent/alerts', { token, skipLoader: true }),
-      apiFetch<FusionJournalEntry[]>('/fusion-agent/journal', { token, skipLoader: true }),
-      apiFetch<FusionNewsItem[]>('/fusion-agent/news', { token, skipLoader: true }),
+    // Each part shows on its own: a slow or failed one does not hold back the others.
+    const parts = await Promise.allSettled([
+      apiFetch<FusionStatus>('/fusion-agent/status', { token, skipLoader: true }).then(setStatus),
+      apiFetch<FusionAlert[]>('/fusion-agent/alerts', { token, skipLoader: true }).then(setAlerts),
+      apiFetch<FusionJournalEntry[]>('/fusion-agent/journal', { token, skipLoader: true }).then(setJournal),
+      apiFetch<FusionNewsItem[]>('/fusion-agent/news', { token, skipLoader: true }).then(setNews),
     ]);
-    setStatus(st);
-    setAlerts(al);
-    setJournal(j);
-    setNews(n);
+    const failed = parts.find((part) => part.status === 'rejected');
+    if (failed) throw failed.reason;
   }, [token]);
 
   useEffect(() => {

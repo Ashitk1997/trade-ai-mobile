@@ -20,7 +20,7 @@ export type FusionSnapshot = {
 
 export type AlertUntil = '13:00' | '15:15' | '15:30';
 export type FusionSetting = {
-  enabled: boolean; underlyings: string[]; telegramChatId: string; aiExplain: boolean; alertUntil: AlertUntil; lastError: string;
+  enabled: boolean; underlyings: string[]; telegramChatId: string; aiExplain: boolean; alertUntil: AlertUntil; slTrail?: boolean; lastError: string;
 };
 
 /** When new alerts stop. 13:00 did best in the 6-month backtest. */
@@ -35,7 +35,9 @@ export type FusionTrade = {
   id: string; snapshotId: string; underlying: string; tradingDay: string; optionType: 'CE' | 'PE'; strike: number; expiry: string;
   lotSize: number; status: 'OPEN' | 'CLOSED'; entryAt: number; spotEntry: number; spotStop: number; spotTarget1: number; spotTarget2: number;
   premiumEntry: number; premiumHigh?: number; lastPrice?: number; lastSpot?: number; target1Done: boolean;
-  exitAt?: number; spotExit?: number; premiumExit?: number; exitReason?: 'TARGET' | 'STOP_LOSS' | 'SQUARE_OFF' | 'REVERSED';
+  /** The SL moved to the entry at TP1. */
+  slTrail?: boolean;
+  exitAt?: number; spotExit?: number; premiumExit?: number; exitReason?: 'TARGET' | 'STOP_LOSS' | 'BREAKEVEN' | 'SQUARE_OFF' | 'REVERSED';
   points?: number; pnl?: number; charges?: number; netPnl?: number;
   /** Open trades: result so far at the last price (1 lot, before charges). */
   livePoints?: number; livePnl?: number;
@@ -44,7 +46,7 @@ export type FusionTradeStats = {
   trades: number; wins: number; winRate: number; points: number; pnl: number; netPnl: number; targets: number; stops: number;
 };
 
-export const EXIT_LABEL: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
+export const EXIT_LABEL: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', BREAKEVEN: 'SL at entry', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
 
 export type FusionOverview = {
   setting: FusionSetting; aiAvailable: boolean; dataAvailable: boolean; marketOpen: boolean;
