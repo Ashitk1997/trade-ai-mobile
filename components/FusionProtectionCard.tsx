@@ -30,7 +30,7 @@ const FUSION_DEFAULTS: ProfitProtectSettings = {
 
 function toForm(saved?: ProfitProtectSettings): ProfitProtectForm {
   return {
-    ...settingsToForm({ ...FUSION_DEFAULTS, ...saved, enabled: true }),
+    ...settingsToForm({ ...FUSION_DEFAULTS, ...saved, enabled: saved?.enabled !== false }),
     reEntrySlBySymbol: reentrySlToForm(saved?.reEntrySlBySymbol),
   };
 }
@@ -90,7 +90,7 @@ export function FusionProtectionCard() {
       });
       setSettings(saved);
       setForm(toForm(saved.mt5AutoTradeAccounts?.[0]?.profitProtect));
-      setMsg(`Saved on ${accounts.length} account(s): SL protection ${profitProtect.lossGuard?.enabled ? 'on' : 'off'}.`);
+      setMsg(`Saved on ${accounts.length} account(s): profit protect ${profitProtect.enabled ? 'on' : 'off'}, SL protection ${profitProtect.lossGuard?.enabled ? 'on' : 'off'}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save Fusion settings');
     } finally {
@@ -140,7 +140,15 @@ export function FusionProtectionCard() {
             {`Auto-trade is ${settings.mt5AutoTradeEnabled ? 'ON' : 'OFF'} · ${count} account(s). One set of settings is used for all of them. Accounts, lots and on/off are changed on web.`}
           </Hint>
           {settings.slTrail ? <Hint>SL trail is on: new trades do not use the profit booking below. SL protection still works.</Hint> : null}
-          <ProfitProtectFields form={form} onChange={patch} disabled={busy} fusion />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>Profit protect</Text>
+              <Hint>Off: new trades close only at the SL or the last TP of the signal. Running trades keep their rule. Press Save protection to apply.</Hint>
+            </View>
+            <Switch accessibilityLabel="Profit protect" value={form.enabled} disabled={busy} onValueChange={(enabled) => patch({ enabled })}
+              trackColor={{ true: colors.accent, false: colors.line }} />
+          </View>
+          {form.enabled ? <ProfitProtectFields form={form} onChange={patch} disabled={busy} fusion /> : null}
           <LossGuardFields value={form.lossGuard ?? EMPTY_LOSS_GUARD_FORM} onChange={(lossGuard) => patch({ lossGuard })} disabled={busy} />
           <ReentrySlBySymbol rows={form.reEntrySlBySymbol ?? []} onChange={(reEntrySlBySymbol) => patch({ reEntrySlBySymbol })} disabled={busy} />
           <PrimaryButton label="Save protection" variant="mint" loading={busy} disabled={busy} onPress={() => void save()} />
