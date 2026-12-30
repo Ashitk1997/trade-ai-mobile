@@ -13,6 +13,7 @@ import { apiFetch } from '@/lib/api';
 import { useOwnerAccess } from '@/lib/owner-access';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
+import { useFusionLots } from '@/hooks/useFusionLots';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 
@@ -45,6 +46,7 @@ function StrategiesScreen() {
   const styles = useThemedStyles(createStyles);
 
   const { token } = useAuth();
+  const fusionLots = useFusionLots(token);
   const [tab, setTab] = useState<Tab>('auto');
   const { telegram } = useOwnerAccess();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
@@ -178,8 +180,11 @@ function StrategiesScreen() {
             <Card key={acc.id}>
               <Text style={styles.acc}>{label}</Text>
               <Text style={styles.meta}>
-                {row ? `${row.strategyId} · ${row.symbol}` : 'No setup yet — use Auto trade tab'}
+                {row ? `${mt5On || tgOn ? '' : 'Stopped · last setup: '}${row.strategyId.replaceAll('_', ' ')} · ${row.symbol}` : 'No setup yet — use Auto trade tab'}
               </Text>
+              {fusionLots[acc.id] ? (
+                <Text style={[styles.badge, styles.badgeOn]}>Fusion AI Agent auto trade on · {fusionLots[acc.id]} lot</Text>
+              ) : null}
               {tab === 'auto' || !telegram ? (
                 <View style={styles.actions}>
                   <Text style={[styles.badge, mt5On ? styles.badgeOn : styles.badgeOff]}>

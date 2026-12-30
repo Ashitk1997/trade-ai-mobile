@@ -17,6 +17,7 @@ import { defaultTimeframeForStrategy } from '@/lib/strategy-timeframes';
 import { TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/timeframes';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
+import { useFusionLots } from '@/hooks/useFusionLots';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
@@ -132,6 +133,7 @@ function AutoTradeScreen() {
   const { colors } = useAppTheme();
 
   const { token } = useAuth();
+  const fusionLots = useFusionLots(token);
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
   const [sessions, setSessions] = useState<AutoTradeSession[]>([]);
@@ -546,7 +548,7 @@ function AutoTradeScreen() {
             const on = sessionRunning(row);
             const label = brokerAccountLabel(acc);
             const meta = row
-              ? `${strategyName(catalog, row.strategyId)} · ${row.symbol} · ${timeframeLabel(row.timeframe ?? DEFAULT_TF)}`
+              ? `${on ? '' : 'Stopped · last setup: '}${strategyName(catalog, row.strategyId)} · ${row.symbol} · ${timeframeLabel(row.timeframe ?? DEFAULT_TF)}`
               : 'Not configured — tap Start (uses setup below if selected)';
             return (
               <Card key={acc.id}>
@@ -554,7 +556,10 @@ function AutoTradeScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.accName}>{label}</Text>
                     <Text style={styles.accMeta}>{meta}</Text>
-                    {row?.lastSignal ? (
+                    {fusionLots[acc.id] ? (
+                      <Text style={styles.signal}>Fusion AI Agent auto trade on · {fusionLots[acc.id]} lot</Text>
+                    ) : null}
+                    {row?.lastSignal && on ? (
                       <Text style={styles.signal}>Signal: {row.lastSignal}</Text>
                     ) : null}
                     {row?.lastError && on ? <Text style={styles.warnSmall}>{row.lastError}</Text> : null}
