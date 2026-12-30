@@ -8,10 +8,12 @@ import { ConfirmActionModal } from '@/components/ConfirmActionModal';
 import { IndiaBacktest } from '@/components/IndiaBacktest';
 import { IndiaOrderTest } from '@/components/IndiaOrderTest';
 import { IndiaPreview } from '@/components/IndiaPreview';
+import { SlTrailField } from '@/components/SlTrailField';
 import { TargetField } from '@/components/TargetField';
 import { IndiaStrategyConfig } from '@/components/IndiaStrategyConfig';
 import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { alpha, Badge, type BadgeTone, EmptyBox, LevelBar, SectionTitle } from '@/components/IndiaUi';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
@@ -297,7 +299,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                     <Text style={styles.quiet}>
                       {strategyName(t.strategyId)} · {t.timeframe}m
                       {isOpen && t.lastSpot !== undefined ? ` · Index ${t.lastSpot}` : ''}
-                      {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}${aboutPremium(t.premiumTarget1)}`}
+                      {t.spotTarget1 === undefined ? '' : t.target1Done ? (t.target1Quantity ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ' · TP1 hit, lot held') : ` · TP1 ${t.spotTarget1}${aboutPremium(t.premiumTarget1)}`}
                       {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
                       {t.trailDistanceR === undefined ? '' : ` · Trail ${trailText(t)}`}
                     </Text>
@@ -422,7 +424,7 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                     <Text style={[styles.num, tone(t.pnl ?? 0)]}>{t.pnl === undefined ? '—' : rupees(t.pnl)}</Text>
                   </View>
                   <View style={styles.row}>
-                    <Text style={styles.muted} numberOfLines={1}>{lotsText(t)} · {t.entryPrice} → {t.target1Done || t.partSales?.length ? `${Math.round((t.target1Price ?? 0) * 100) / 100} / ` : ''}{t.exitPrice ?? '—'}</Text>
+                    <Text style={styles.muted} numberOfLines={1}>{lotsText(t)} · {t.entryPrice} → {t.target1Price !== undefined ? `${Math.round((t.target1Price ?? 0) * 100) / 100} / ` : ''}{t.exitPrice ?? '—'}</Text>
                     <Badge label={exitLabel(t.exitReason, t.target1Done)} tone={reasonTone(t.exitReason)} />
                   </View>
                   <Text style={styles.quiet}>{strategyName(t.strategyId)} · {t.timeframe}m · {istTime(t.exitAt)}</Text>
@@ -588,13 +590,14 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
   const [picks, setPicks] = useState(() => initialPicks(underlyings));
   const [visible, setVisible] = useState(false);
   const [trail, setTrail] = useState(TRAIL_OFF);
+  const [slTrail, setSlTrail] = useState(false);
   const [targetR, setTargetR] = useState(0);
   const [alerts, setAlerts] = useState(false);
 
   if (!visible) return <PrimaryButton label="Add strategy" onPress={() => setVisible(true)} />;
 
   async function add() {
-    const added = await addMany(combos(strategies, picked, underlyings, picks), trailSettings(trail), targetR, alerts);
+    const added = await addMany(combos(strategies, picked, underlyings, picks), { ...trailSettings(trail), ...(slTrail ? { slTrail: true } : {}) }, targetR, alerts);
     if (added) setVisible(false);
   }
 
@@ -607,17 +610,23 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
       />
       <TargetField value={targetR} onChange={setTargetR} />
       {strategies.some((s) => s.fixedTarget && picked[s.id]?.on) ? <Text style={styles.muted}>India Fusion AI keeps its own SL and target.</Text> : null}
+      <SlTrailField
+        value={slTrail} onChange={setSlTrail} minLot="1 lot"
+        note="With one target, TP1 is halfway to it; without a target it is 1:1. Opening Range Retest always does this."
+      />
       <IndiaTrailFields value={trail} onChange={setTrail} />
-      <View style={styles.row}>
-        <View style={styles.flexText}>
-          <Text style={styles.text}>Also send Telegram alerts</Text>
-          <Text style={styles.muted}>Same strategies, indices, lots and SL buffer, to your default group on India Index Strategies.</Text>
+      <TelegramOnly>
+        <View style={styles.row}>
+          <View style={styles.flexText}>
+            <Text style={styles.text}>Also send Telegram alerts</Text>
+            <Text style={styles.muted}>Same strategies, indices, lots and SL buffer, to your default group on India Index Strategies.</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Also send Telegram alerts" value={alerts} onValueChange={setAlerts}
+            trackColor={{ true: colors.accentDim, false: colors.line }} thumbColor={alerts ? colors.accent : colors.muted}
+          />
         </View>
-        <Switch
-          accessibilityLabel="Also send Telegram alerts" value={alerts} onValueChange={setAlerts}
-          trackColor={{ true: colors.accentDim, false: colors.line }} thumbColor={alerts ? colors.accent : colors.muted}
-        />
-      </View>
+      </TelegramOnly>
       <View style={styles.actions}>
         <PrimaryButton fill label="Cancel" variant="ghost" disabled={busy} onPress={() => setVisible(false)} />
         <PrimaryButton

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { alpha } from '@/components/IndiaUi';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
@@ -234,7 +235,7 @@ export function ReportActions({ query, token, disabled }: { query: string; token
       <View style={styles.actions}>
         {button('pdf', 'PDF', GOLD, () => void download('pdf'))}
         {button('csv', 'CSV', colors.text, () => void download('csv'))}
-        {button('telegram', 'Telegram', TELEGRAM, () => void toggleTelegram())}
+        <TelegramOnly>{button('telegram', 'Telegram', TELEGRAM, () => void toggleTelegram())}</TelegramOnly>
       </View>
       {open ? (
         <View style={styles.card}>

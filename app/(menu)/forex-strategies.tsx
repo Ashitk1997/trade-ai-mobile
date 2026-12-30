@@ -7,10 +7,13 @@ import {
   SAMPLE_DONE, useForexAlerts,
 } from '@/components/ForexAlerts';
 import { Badge, EmptyBox, SectionTitle } from '@/components/IndiaUi';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import { PrimaryButton, Screen } from '@/components/ui';
+import { useYearResults, YearSortChips } from '@/components/YearResult';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { sortByYear, YEAR_NOTES, type YearSort } from '@/lib/year-results';
 
 type Tab = 'alerts' | 'strategies' | 'recent';
 type Filter = 'all' | 'engine' | 'candlestick';
@@ -30,6 +33,8 @@ export default function ForexStrategiesScreen() {
   const [picked, setPicked] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const yearResults = useYearResults();
+  const [sort, setSort] = useState<YearSort>('default');
 
   async function refresh() {
     setRefreshing(true);
@@ -57,7 +62,7 @@ export default function ForexStrategiesScreen() {
             <Text style={styles.barTitle}>Forex Strategies</Text>
             <View style={styles.pills}>
               <Badge label={freePrices ? '● Free prices on' : data.feedConnected ? '● MT5 prices on' : '● Prices off'} tone={data.feedConnected || freePrices ? 'good' : 'bad'} />
-              <Badge label={chatSet ? 'Telegram set' : 'No Telegram chat'} tone={chatSet ? 'good' : 'bad'} />
+              <TelegramOnly><Badge label={chatSet ? 'Telegram set' : 'No Telegram chat'} tone={chatSet ? 'good' : 'bad'} /></TelegramOnly>
             </View>
             <View style={styles.barStats}>
               <BarStat label="Alerts on" value={`${on}`} />
@@ -89,7 +94,7 @@ export default function ForexStrategiesScreen() {
 
           {tab === 'alerts' ? (
             <>
-              <ForexTelegramCard data={data} busy={busy} act={act} groups={groups} />
+              <TelegramOnly><ForexTelegramCard data={data} busy={busy} act={act} groups={groups} /></TelegramOnly>
               <ForexReport data={data} />
               <SectionTitle title="My alerts" count={data.settings.length} />
               {data.settings.length === 0 ? <EmptyBox>No alert yet. Add one below.</EmptyBox> : null}
@@ -115,13 +120,15 @@ export default function ForexStrategiesScreen() {
                 style={styles.input} value={query} onChangeText={setQuery} placeholder="Search strategies"
                 placeholderTextColor={colors.quiet} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Search strategies"
               />
+              {yearResults ? <YearSortChips value={sort} onChange={setSort} /> : null}
+              {yearResults ? <Text style={styles.quiet}>{YEAR_NOTES.USD}</Text> : null}
               {shown.length === 0 ? <EmptyBox>No strategy matches.</EmptyBox> : null}
-              {shown.map((s) => (
+              {sortByYear(shown, yearResults, 'USD', sort).map((s) => (
                 <ForexStrategyCard
                   key={s.id} strategy={s} count={data.settings.filter((row) => row.strategyId === s.id).length}
                   onAdd={() => { setPicked(s.id); setTab('alerts'); }}
                   sampleBlocked={busy || !chatSet || !data.telegramConfigured}
-                  onSample={() => void act('test', 'POST', { strategyId: s.id }, SAMPLE_DONE)}
+                  onSample={() => void act('test', 'POST', { strategyId: s.id }, SAMPLE_DONE)} yearResults={yearResults}
                 />
               ))}
               <PrimaryButton label="Candlestick performance" variant="ghost" onPress={() => router.push('/(menu)/forex-strategies-combined')} />

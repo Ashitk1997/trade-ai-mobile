@@ -11,6 +11,7 @@ import { day, inr, money, ownerFetch, type OwnerOverview } from '@/lib/owner';
 
 const SECTIONS: Array<{ label: string; hint: string; href: Href }> = [
   { label: 'Customers', hint: 'Plans, add-ons, limits, ban', href: '/(menu)/owner-customers' },
+  { label: 'Strategies', hint: 'Show or hide for customers', href: '/(menu)/owner-strategies' },
   { label: 'Plans & access', hint: 'Prices, features, visibility', href: '/(menu)/owner-plans' },
   { label: 'UPI payments', hint: 'Approve or reject', href: '/(menu)/owner-payments' },
   { label: 'MRPC cost', hint: 'Wallet and usage by customer', href: '/(menu)/owner-mrpc' },

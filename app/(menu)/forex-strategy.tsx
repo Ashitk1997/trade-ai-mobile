@@ -5,6 +5,7 @@ import {
   createStyles, ForexAddAlert, ForexAlertRow, ForexMessages, ForexUpsell, kindText, SAMPLE_DONE, sideText, useForexAlerts,
 } from '@/components/ForexAlerts';
 import { Badge, EmptyBox, SectionTitle } from '@/components/IndiaUi';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
@@ -38,10 +39,12 @@ export default function ForexStrategyScreen() {
               </View>
               {strategy.summary ? <Text style={styles.text}>{strategy.summary}</Text> : null}
               <Text style={styles.quiet}>{strategy.timeframes.map(timeframeLabel).join(' · ')} · {strategy.symbols.join(', ')}</Text>
-              <PrimaryButton
-                label="Send sample" variant="ghost" disabled={busy || !chatSet || !data.telegramConfigured}
-                onPress={() => void act('test', 'POST', { strategyId: strategy.id }, SAMPLE_DONE)}
-              />
+              <TelegramOnly>
+                <PrimaryButton
+                  label="Send sample" variant="ghost" disabled={busy || !chatSet || !data.telegramConfigured}
+                  onPress={() => void act('test', 'POST', { strategyId: strategy.id }, SAMPLE_DONE)}
+                />
+              </TelegramOnly>
               {strategy.kind === 'engine' ? (
                 <PrimaryButton label="Backtest this strategy" variant="ghost" onPress={() => router.push(`/(menu)/backtest?strategy=${encodeURIComponent(strategy.id)}`)} />
               ) : null}

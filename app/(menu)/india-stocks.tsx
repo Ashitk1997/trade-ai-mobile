@@ -11,6 +11,7 @@ import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { apiFetch } from '@/lib/api';
 import { indiaFetch, type ReportFile } from '@/lib/india-auto-trade';
 import {
@@ -24,6 +25,7 @@ type Tab = 'watch' | 'signals' | 'alerts';
 
 /** Nifty 500 watch: every stock against its Ichimoku cloud, with Telegram alerts. No order is ever placed. */
 export default function IndiaStocksScreen() {
+  const { telegram } = useOwnerAccess();
   const styles = useThemedStyles(createStyles);
   const { token } = useAuth();
   const [timeframe, setTimeframe] = useState(1440);
@@ -120,13 +122,13 @@ export default function IndiaStocksScreen() {
             {data.timeframe !== timeframe ? <ActivityIndicator /> : null}
           </View>
           <View style={styles.wrap} accessibilityRole="tablist">
-            {([['watch', 'Watch'], ['signals', 'Signals'], ['alerts', 'Telegram alerts']] as [Tab, string][]).map(([id, label]) => (
+            {([['watch', 'Watch'], ['signals', 'Signals'], ['alerts', 'Telegram alerts']] as [Tab, string][]).filter(([id]) => id !== 'alerts' || telegram).map(([id, label]) => (
               <Chip key={id} label={label} on={tab === id} onPress={() => setTab(id)} />
             ))}
           </View>
           {tab === 'watch' ? <Watch key={data.timeframe === YEAR_TF ? 'year' : 'cloud'} data={data} busy={busy} token={token} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
           {tab === 'signals' ? <Signals data={data} token={token} /> : null}
-          {tab === 'alerts' ? (
+          {tab === 'alerts' && telegram ? (
             <>
               {!data.telegramConfigured ? <Text style={styles.loss}>Telegram is not set up on the server yet. Alerts cannot be sent.</Text> : null}
               <Hint>One message for each candle that closes with news: new BUY, and when to leave.</Hint>

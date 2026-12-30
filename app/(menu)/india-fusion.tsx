@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, Text, View }
 import { alpha, Badge, EmptyBox, HeroCard, Kicker, SectionTitle } from '@/components/IndiaUi';
 import { IndiaFusionBacktest } from '@/components/IndiaFusionBacktest';
 import { ChatPicker, type TelegramChat } from '@/components/TelegramChatPicker';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
@@ -196,7 +197,7 @@ export default function IndiaFusionScreen() {
 
       <Card>
         <SectionTitle title="Alert settings" right={<Badge label={draft.enabled ? 'ON' : 'OFF'} tone={draft.enabled ? 'good' : 'neutral'} />} />
-        <SettingRow title="Send alerts" hint="Telegram message on a new BUY CE / BUY PE">
+        <SettingRow title="Send alerts" hint="On a new BUY CE / BUY PE">
           <Switch value={draft.enabled} disabled={busy !== ''} onValueChange={(value) => void save({ enabled: value })}
             trackColor={{ true: colors.accent, false: colors.line }} />
         </SettingRow>
@@ -234,16 +235,18 @@ export default function IndiaFusionScreen() {
           <Switch value={draft.aiExplain} disabled={busy !== '' || !data.aiAvailable} onValueChange={(value) => void save({ aiExplain: value })}
             trackColor={{ true: colors.accent, false: colors.line }} />
         </SettingRow>
-        <View>
-          <Text style={styles.label}>Telegram group</Text>
-          <ChatPicker
-            value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
-            emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
-          />
-        </View>
-        {groups && groups.length === 0 ? (
-          <Hint>No groups found. Connect Telegram and tap Sync groups under Telegram auto trade, or pick “Enter a chat ID…”.</Hint>
-        ) : null}
+        <TelegramOnly>
+          <View>
+            <Text style={styles.label}>Telegram group</Text>
+            <ChatPicker
+              value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
+              emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
+            />
+          </View>
+          {groups && groups.length === 0 ? (
+            <Hint>No groups found. Connect Telegram and tap Sync groups under Telegram auto trade, or pick “Enter a chat ID…”.</Hint>
+          ) : null}
+        </TelegramOnly>
         <PrimaryButton label="Save settings" loading={busy === 'save'} disabled={busy !== ''} onPress={() => void save({})} />
         {draft.lastError ? <Text style={styles.error}>{draft.lastError}</Text> : null}
         <Hint>{`A new BUY CE / BUY PE is sent from 9:30 AM to ${alertUntilLabel(draft.alertUntil)}, at most every 15 minutes per index.`}</Hint>

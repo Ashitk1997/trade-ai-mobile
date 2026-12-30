@@ -14,6 +14,7 @@ const NO_POINT_RISK = new Set<StrategyId>([
   'PDH_PDL_MID_SWEEP',
   'ICHIMOKU_CLOUD',
   'FVG_IFVG',
+  'GOLD_EMA_40_75',
 ]);
 
 export function deployUsesPointRisk(strategyId: StrategyId): boolean {

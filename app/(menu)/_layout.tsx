@@ -49,6 +49,7 @@ export default function MenuLayout() {
       <Stack.Screen name="owner" options={{ title: 'Owner dashboard' }} />
       <Stack.Screen name="owner-customers" options={{ title: 'Customers' }} />
       <Stack.Screen name="owner-customer" options={{ title: 'Customer' }} />
+      <Stack.Screen name="owner-strategies" options={{ title: 'Strategies' }} />
       <Stack.Screen name="owner-plans" options={{ title: 'Plans & access' }} />
       <Stack.Screen name="owner-payments" options={{ title: 'UPI payments' }} />
       <Stack.Screen name="owner-mrpc" options={{ title: 'MRPC cost' }} />

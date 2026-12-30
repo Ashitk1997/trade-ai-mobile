@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { alpha, Badge, EmptyBox, SectionTitle } from '@/components/IndiaUi';
 import { ReportShare } from '@/components/ReportShare';
+import { SlTrailField } from '@/components/SlTrailField';
 import { Card, Hint, PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
@@ -20,7 +21,7 @@ const PERIODS = [{ label: '1 month', days: 30 }, { label: '3 months', days: 91 }
 const money = (value?: number) => (value === undefined ? '—' : `${value < 0 ? '−' : value > 0 ? '+' : ''}₹${Math.abs(Math.round(value)).toLocaleString('en-IN')}`);
 const signedR = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)}R`;
 const rs = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 1 })}`;
-const EXIT: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
+const EXIT: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', BREAKEVEN: 'SL at entry', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
 const text = (error: unknown) => (error instanceof Error ? error.message : 'Request failed.');
 
 /** India Fusion AI backtest: the live rules on past candles, with PDF, image and CSV reports to share. */
@@ -32,6 +33,7 @@ export function IndiaFusionBacktest({ token, alertUntil }: { token: string; aler
   const [days, setDays] = useState(183);
   const [indices, setIndices] = useState<string[]>(['NIFTY', 'SENSEX']);
   const [until, setUntil] = useState<AlertUntil>(alertUntil);
+  const [slTrail, setSlTrail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = rows.find((row) => row.active);
@@ -95,9 +97,10 @@ export function IndiaFusionBacktest({ token, alertUntil }: { token: string; aler
           </Pressable>
         ))}
       </View>
+      <SlTrailField value={slTrail} onChange={setSlTrail} minLot="1 lot" note="This backtest trades 1 lot, so nothing is sold at TP1." />
       <PrimaryButton
         label={running ? 'A backtest is running' : '▶ Run backtest'} loading={busy} disabled={busy || Boolean(running) || indices.length === 0}
-        onPress={() => void act(() => fusionFetch('backtests', token, 'POST', { from: daysAgo(days), to: daysAgo(1), underlyings: indices, alertUntil: until }))}
+        onPress={() => void act(() => fusionFetch('backtests', token, 'POST', { from: daysAgo(days), to: daysAgo(1), underlyings: indices, alertUntil: until, ...(slTrail ? { slTrail: true } : {}) }))}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -109,7 +112,7 @@ export function IndiaFusionBacktest({ token, alertUntil }: { token: string; aler
           <View key={row._id} style={[styles.run, open && { borderColor: alpha(colors.accent, 0.6) }]}>
             <View style={styles.runTop}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.runName}>{row.underlyings.join(' + ')} · to {row.alertUntil}</Text>
+                <Text style={styles.runName}>{row.underlyings.join(' + ')} · to {row.alertUntil}{row.slTrail ? ' · SL trail' : ''}</Text>
                 <Text style={styles.muted}>{row.from} → {row.to}</Text>
               </View>
               <Badge label={status} tone={row.status === 'DONE' ? 'good' : row.status === 'FAILED' ? 'bad' : 'neutral'} />

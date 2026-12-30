@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { OwnerCustomerAccess } from '@/components/OwnerCustomerAccess';
 import { Chips, Fact, Field, Notice, SectionTitle } from '@/components/OwnerUi';
 import type { ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -213,6 +214,8 @@ export default function OwnerCustomerScreen() {
                 </View>
               ))}
           </Card>
+
+          <OwnerCustomerAccess customerId={id} />
 
           <Card>
             <SectionTitle>Account</SectionTitle>

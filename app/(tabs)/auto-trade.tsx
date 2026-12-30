@@ -21,6 +21,11 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { deployUsesPyramidAndTrail } from '@/lib/auto-trade-deploy-fields';
 import { FvgFields } from '@/components/FvgFields';
+import { SlTrailField, slTrailBuiltIn } from '@/components/SlTrailField';
+import {
+  SHARED_EXIT_OPTIONS, sharedExitMode, type SharedExitMode, usesSharedExit,
+} from '@/lib/shared-exit-options';
+import { GOLD_EMA_ID, GOLD_EMA_STOP_DEFAULT, GOLD_EMA_STOP_ERROR, GOLD_EMA_STOP_KEY, goldEmaStopNote, goldEmaStopValid } from '@/lib/gold-ema-options';
 import { FVG_DEFAULT, FVG_ID, fvgFromParams, fvgToParams } from '@/lib/fvg-options';
 import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
 import { fromParams, ICHIMOKU_DEFAULT, ICHIMOKU_ID, toParams } from '@/lib/ichimoku-options';
@@ -48,7 +53,7 @@ type BrokerAccount = {
   accountLogin: string;
   connectionStatus: string;
 };
-type StrategyDefinition = { id: StrategyId; name: string; engine?: string };
+type StrategyDefinition = { id: StrategyId; name: string; engine?: string; defaults?: Record<string, number> };
 type AutoTradeSession = {
   id?: string;
   accountId: string;
@@ -58,6 +63,8 @@ type AutoTradeSession = {
   strategyId: StrategyId;
   strategyParams?: Record<string, number>;
   timeframe?: number;
+  stopLossPoints?: number;
+  exitMode?: SharedExitMode;
   telegramAlertsEnabled?: boolean;
   enableTargetTrailing?: boolean;
   trailPeakLockPct?: number;
@@ -137,6 +144,10 @@ function AutoTradeScreen() {
   const volume = Number(volumeText) || 0;
   const [ichimoku, setIchimoku] = useState(ICHIMOKU_DEFAULT);
   const [fvg, setFvg] = useState(FVG_DEFAULT);
+  const [goldEmaStop, setGoldEmaStop] = useState(GOLD_EMA_STOP_DEFAULT);
+  const [exitMode, setExitMode] = useState<SharedExitMode>('TP1');
+  const [slTrail, setSlTrail] = useState(false);
+  const [maxStop, setMaxStop] = useState('10');
   const [runMode, setRunMode] = useState<EngineRunMode>('trade');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
@@ -179,6 +190,10 @@ function AutoTradeScreen() {
         setVolumeText(String(row.volume));
         setIchimoku(row.strategyId === ICHIMOKU_ID ? fromParams(row.strategyParams ?? {}) : ICHIMOKU_DEFAULT);
         setFvg(row.strategyId === FVG_ID ? fvgFromParams(row.strategyParams ?? {}) : FVG_DEFAULT);
+        setGoldEmaStop(String((row.strategyId === GOLD_EMA_ID ? row.strategyParams?.[GOLD_EMA_STOP_KEY] : undefined) ?? GOLD_EMA_STOP_DEFAULT));
+        setExitMode(sharedExitMode(row.exitMode));
+        setSlTrail(Number(row.strategyParams?.slTrail ?? 0) >= 1);
+        setMaxStop(String((usesSharedExit(row.strategyId) ? row.strategyParams?.stopLossPoints ?? row.stopLossPoints : undefined) ?? 10));
         setRunMode(runModeFromSession(row));
         setEnableTargetTrailing(row.enableTargetTrailing ?? true);
         setEnablePyramidLayers(row.enablePyramidLayers ?? false);
@@ -210,6 +225,9 @@ function AutoTradeScreen() {
         setVolumeText(String(DEFAULT_VOLUME));
         setIchimoku(ICHIMOKU_DEFAULT);
         setFvg(FVG_DEFAULT);
+        setGoldEmaStop(GOLD_EMA_STOP_DEFAULT);
+        setExitMode('TP1');
+        setMaxStop('10');
         setRunMode('trade');
         setEnableTargetTrailing(true);
         setEnablePyramidLayers(false);
@@ -228,7 +246,10 @@ function AutoTradeScreen() {
     [],
   );
 
-  const showTrailPyramid = deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
+  /** Same exit rules as the backtest: the SL, one chosen exit, and nothing else. */
+  // Growth mode adds and closes trades by its own rules, which no backtest can show.
+  const sharedExit = usesSharedExit(strategyId) && !(strategyId === 'XAUUSD_MRPC_SCALP' && enableCapitalGrowthMode);
+  const showTrailPyramid = !sharedExit && deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
 
   const exitSettingsBody = useMemo(
     () => ({
@@ -284,6 +305,8 @@ function AutoTradeScreen() {
       ]);
       setAccounts(acc);
       setCatalog(cat);
+      // The platform owner can hide a strategy: a form that starts on it moves to the first open one.
+      if (cat.length) setStrategyId((current) => (cat.some((s) => s.id === current) ? current : cat[0].id));
       setSessions(rows);
 
       const firstConnected = acc.find((a) => a.connectionStatus === 'CONNECTED')?.id ?? '';
@@ -319,6 +342,8 @@ function AutoTradeScreen() {
       timeframe: number;
       preserveRuntime?: boolean;
       params?: Record<string, number>;
+      stopLossPoints?: number;
+      exitMode?: SharedExitMode;
       enableTargetTrailing?: boolean;
       trailPeakLockPct?: number;
       trailStepTriggerPoints?: number;
@@ -347,13 +372,19 @@ function AutoTradeScreen() {
     });
   }
 
-  /** The Ichimoku or FVG settings of the form, over the other parameters already saved for it. */
+  /** The settings of the form, over the other parameters already saved for the strategy. */
   const strategyBody = (accountId: string) => {
-    if (strategyId !== ICHIMOKU_ID && strategyId !== FVG_ID) return {};
-    const saved = sessionFor(accountId);
-    return { params: { ...(saved?.strategyId === strategyId ? saved.strategyParams : {}), ...(strategyId === FVG_ID ? fvgToParams(fvg) : toParams(ichimoku)) } };
+    const trail = { slTrail: slTrail && !slTrailBuiltIn(strategyId) ? 1 : 0 };
+    if (strategyId === GOLD_EMA_ID) return { params: { [GOLD_EMA_STOP_KEY]: Number(goldEmaStop), ...trail } };
+    const session = sessionFor(accountId);
+    const saved = session?.strategyId === strategyId ? session.strategyParams ?? {} : {};
+    if (sharedExit) return { stopLossPoints: Number(maxStop), exitMode, params: { ...saved, stopLossPoints: Number(maxStop), ...trail } };
+    if (strategyId !== ICHIMOKU_ID && strategyId !== FVG_ID) return { params: trail };
+    return { params: { ...saved, ...trail, ...(strategyId === FVG_ID ? fvgToParams(fvg) : toParams(ichimoku)) } };
   };
   const formProblem = volume < 0.01 ? 'Volume must be 0.01 or more.'
+    : strategyId === GOLD_EMA_ID && !goldEmaStopValid(goldEmaStop) ? GOLD_EMA_STOP_ERROR
+    : sharedExit && !(Number(maxStop) >= 0.5 && Number(maxStop) <= 5000) ? 'Max SL must be 0.5 points or more.'
     : strategyId === ICHIMOKU_ID && !ichimokuValid(ichimoku) ? 'Max trades a day must be 0 to 50.' : '';
 
   async function startAccount(accountId: string, modeOverride?: EngineRunMode) {
@@ -585,6 +616,8 @@ function AutoTradeScreen() {
                   const nextId = String(v);
                   setStrategyId(nextId);
                   setTimeframe(defaultTimeframeForStrategy(nextId));
+                  // The backtest uses the strategy's own SL when none is typed: start with the same one.
+                  setMaxStop(String(catalog.find((s) => s.id === nextId)?.defaults?.stopLossPoints || 10));
                 }}
                 dropdownIconColor={colors.mint}
                 style={styles.picker}
@@ -619,6 +652,38 @@ function AutoTradeScreen() {
               placeholderTextColor={colors.quiet}
             />
 
+            {sharedExit ? (
+              <>
+                <Hint>
+                  Auto trade takes the trades of the backtest: same entry, SL and targets.
+                  {strategyId === 'XAUUSD_SESSION_BREAKOUT' || slTrail ? '' : ' As in the backtest, the SL moves up behind the best price of the trade.'} More than
+                  one trade can be open. Pyramid layers, profit protection and re-entry are not used. Expect less profit than the backtest: it
+                  assumes the best order of prices inside each candle. Try a demo account first. Settings are used from the next trade.
+                </Hint>
+                <Text style={styles.fieldLabel}>Max SL per trade (points)</Text>
+                <TextInput
+                  style={styles.input} value={maxStop} onChangeText={setMaxStop} keyboardType="decimal-pad"
+                  accessibilityLabel="Maximum stop loss per trade in price points"
+                />
+                <Text style={styles.fieldLabel}>Exit</Text>
+                <View style={styles.pickerWrap}>
+                  <Picker
+                    selectedValue={exitMode} onValueChange={(value) => setExitMode(sharedExitMode(value))}
+                    dropdownIconColor={colors.mint} style={styles.picker}
+                  >
+                    {SHARED_EXIT_OPTIONS.map((option) => <Picker.Item key={option.value} label={option.label} value={option.value} />)}
+                  </Picker>
+                </View>
+              </>
+            ) : null}
+
+            {isCandlestickCatalogEntry(catalog.find((s) => s.id === strategyId)) || (strategyId === 'XAUUSD_MRPC_SCALP' && enableCapitalGrowthMode) ? null : (
+              <SlTrailField
+                value={slTrail} onChange={setSlTrail} minLot="0.01 lot" builtIn={slTrailBuiltIn(strategyId)}
+                note="With one target, TP1 is halfway to it; without a target it is 1:1. Used from the next trade."
+              />
+            )}
+
             {strategyId === ICHIMOKU_ID ? (
               <>
                 <Hint>
@@ -627,6 +692,20 @@ function AutoTradeScreen() {
                   the other side. Any lot size works. Settings are used from the next trade.
                 </Hint>
                 <IchimokuFields value={ichimoku} onChange={setIchimoku} />
+              </>
+            ) : null}
+
+            {strategyId === GOLD_EMA_ID ? (
+              <>
+              <Hint>
+                Real orders go to this MT5 account. Gold, 15 minutes. EMA 40 crossing above EMA 75 opens a BUY and closes the SELL; crossing below opens a SELL and closes the BUY. The SL is at the broker; a new SL is used from the next trade. About 7 of 10 trades lose; the profit comes from a few long trends.
+              </Hint>
+              <Text style={styles.fieldLabel}>SL (points, 5 to 500)</Text>
+              <TextInput
+                style={styles.input} value={goldEmaStop} onChangeText={setGoldEmaStop} keyboardType="decimal-pad"
+                accessibilityLabel="Stop loss in price points"
+              />
+              <Hint>{goldEmaStopNote(goldEmaStop)}</Hint>
               </>
             ) : null}
 

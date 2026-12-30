@@ -13,7 +13,9 @@ import { chartMinutesToCandlestickTf, isCandlestickCatalogEntry } from '@/lib/ca
 import { priceDifferenceToPips } from '@/lib/pip-calculation';
 import { TipLabel } from '@/components/InfoTip';
 import { FvgFields } from '@/components/FvgFields';
+import { SlTrailField, slTrailBuiltIn } from '@/components/SlTrailField';
 import { BACKTEST_TIMEFRAMES, backtestTimeframeForStrategy, hasFixedLiveTimeframe } from '@/lib/strategy-timeframes';
+import { GOLD_EMA_ID, GOLD_EMA_STOP_DEFAULT, GOLD_EMA_STOP_ERROR, GOLD_EMA_STOP_KEY, goldEmaStopNote, goldEmaStopValid } from '@/lib/gold-ema-options';
 import { FVG_DEFAULT, FVG_ID, fvgToParams } from '@/lib/fvg-options';
 
 
@@ -69,6 +71,8 @@ export default function BacktestScreen() {
   const [resultNote, setResultNote] = useState('');
   const [resultName, setResultName] = useState('');
   const [fvg, setFvg] = useState(FVG_DEFAULT);
+  const [goldEmaStop, setGoldEmaStop] = useState(GOLD_EMA_STOP_DEFAULT);
+  const [slTrail, setSlTrail] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -99,6 +103,10 @@ export default function BacktestScreen() {
   const run = useCallback(async () => {
     if (!token) return;
     const stopLossNum = Number(stopLoss);
+    if (strategyId === GOLD_EMA_ID && !goldEmaStopValid(goldEmaStop)) {
+      setError(GOLD_EMA_STOP_ERROR);
+      return;
+    }
     if (!stopLoss.trim() || !Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000) {
       setError('Stop loss must be between 0.1 and 5000 price points.');
       return;
@@ -141,7 +149,7 @@ export default function BacktestScreen() {
           {
             token,
             method: 'POST',
-            body: JSON.stringify({ ...(accountId ? { accountId } : {}), symbol: 'XAUUSD', timeframe: chartMinutesToCandlestickTf(timeframe) }),
+            body: JSON.stringify({ ...(accountId ? { accountId } : {}), symbol: 'XAUUSD', timeframe: chartMinutesToCandlestickTf(timeframe), ...(slTrail ? { slTrail: true, lots: lotsNum } : {}) }),
           },
         );
         setResult({
@@ -155,6 +163,11 @@ export default function BacktestScreen() {
         setResultStopLoss(null);
         return;
       }
+      const params = {
+        ...(strategyId === FVG_ID ? fvgToParams(fvg) : {}),
+        ...(strategyId === GOLD_EMA_ID ? { [GOLD_EMA_STOP_KEY]: Number(goldEmaStop) } : {}),
+        ...(slTrail && !slTrailBuiltIn(strategyId) ? { slTrail: 1 } : {}),
+      };
       const payload = await apiFetch<BacktestReport>('/strategies/backtest-report', {
         token,
         method: 'POST',
@@ -166,8 +179,8 @@ export default function BacktestScreen() {
           fromDate: from.trim(),
           toDate: to.trim(),
           exitMode: 'ALL',
-          ...(strategyId === 'SMC_GOLD_CHALLENGE' ? {} : { maxStopLossPoints: stopLossNum }),
-          ...(strategyId === FVG_ID ? { params: fvgToParams(fvg) } : {}),
+          ...(strategyId === 'SMC_GOLD_CHALLENGE' || strategyId === GOLD_EMA_ID ? {} : { maxStopLossPoints: stopLossNum }),
+          ...(Object.keys(params).length ? { params } : {}),
           lots: lotsNum,
           ...(protectionMode === 'OFF' ? {} : {
             profitProtection: {
@@ -188,7 +201,7 @@ export default function BacktestScreen() {
       const { signals, ...summary } = payload.summary;
       setResult({ ...summary, totalTrades: signals });
       setResultNote(payload.historyNote);
-      setResultStopLoss(stopLossNum);
+      setResultStopLoss(strategyId === GOLD_EMA_ID ? null : stopLossNum);
       setResultLots(lotsNum);
       setResultProtection(protectionMode);
       setResultProtectionDetails(protectionMode === 'OFF' ? '' :
@@ -198,7 +211,7 @@ export default function BacktestScreen() {
     } finally {
       setBusy(false);
     }
-  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles, catalog, strategyId, candlestick, timeframe, from, to, fvg]);
+  }, [accountId, stopLoss, token, lots, protectionMode, minRiskPct, minPeakPoints, retracePct, bookPct, fullCloseRetracePct, reEntryEnabled, reEntrySlPoints, maxCycles, catalog, strategyId, candlestick, timeframe, from, to, fvg, goldEmaStop, slTrail]);
 
   return (
     <Screen scroll>
@@ -264,19 +277,36 @@ export default function BacktestScreen() {
             ))}
           </Picker>
         </View>
-        <Text style={styles.label}>Max stop loss (price points)</Text>
-        <TextInput
-          value={stopLoss}
-          onChangeText={setStopLoss}
-          keyboardType="decimal-pad"
-          accessibilityLabel="Maximum stop loss in price points"
-          style={styles.input}
-        />
-        <Text style={styles.label}>XAUUSD: 10 points = $10.00 price distance. Structural SL may be smaller. Backtest only; set auto-trade separately. Past results do not guarantee profit.</Text>
+        {strategyId === GOLD_EMA_ID ? (
+          <>
+            <Text style={styles.label}>SL (points, 5 to 500)</Text>
+            <TextInput
+              value={goldEmaStop} onChangeText={setGoldEmaStop} keyboardType="decimal-pad"
+              accessibilityLabel="Stop loss in price points" style={styles.input}
+            />
+            <Text style={styles.label}>{goldEmaStopNote(goldEmaStop)}</Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>Max stop loss (price points)</Text>
+            <TextInput
+              value={stopLoss}
+              onChangeText={setStopLoss}
+              keyboardType="decimal-pad"
+              accessibilityLabel="Maximum stop loss in price points"
+              style={styles.input}
+            />
+            <Text style={styles.label}>XAUUSD: 10 points = $10.00 price distance. Structural SL may be smaller. Backtest only; set auto-trade separately. Past results do not guarantee profit.</Text>
+          </>
+        )}
         <Text style={styles.label}>Pips: XAUUSD 0.1 · JPY 0.01 · other 0.0001 per pip. USD P/L unchanged.</Text>
         <Text style={styles.label}>Lots</Text>
         <TextInput value={lots} onChangeText={setLots} keyboardType="decimal-pad" style={styles.input} />
         {strategyId === FVG_ID ? <FvgFields value={fvg} onChange={setFvg} /> : null}
+        <SlTrailField
+          value={slTrail} onChange={setSlTrail} minLot="0.01 lot" builtIn={slTrailBuiltIn(strategyId)}
+          note="With one target, TP1 is halfway to it; without a target it is 1:1. Profit protection is not used with it."
+        />
         <TipLabel k="ppMain" style={styles.label}>Profit protection</TipLabel>
         <View style={styles.pickerWrap}>
           <Picker selectedValue={protectionMode} onValueChange={(value) => {

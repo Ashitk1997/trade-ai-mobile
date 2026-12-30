@@ -3,12 +3,14 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import { MarketSwitch } from '@/components/MarketSwitch';
 import IndiaStrategiesScreen from '@/app/(menu)/india-strategies';
 import { useMarket } from '@/lib/market-choice';
 import { useAuth } from '@/context/AuthContext';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { apiFetch } from '@/lib/api';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { buttonLabelText, buttonLayout } from '@/constants/buttons';
 import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
@@ -44,6 +46,7 @@ function StrategiesScreen() {
 
   const { token } = useAuth();
   const [tab, setTab] = useState<Tab>('auto');
+  const { telegram } = useOwnerAccess();
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [sessions, setSessions] = useState<AutoTradeSession[]>([]);
   const [busy, setBusy] = useState(false);
@@ -130,7 +133,7 @@ function StrategiesScreen() {
       <MarketSwitch />
       <Eyebrow>STRATEGY</Eyebrow>
       <Title>Strategy control</Title>
-      <Hint>Each broker account keeps its own strategy. Use Auto tab to run MT5; Telegram tab to start or stop alerts only.</Hint>
+      <Hint>Each broker account keeps its own strategy. Use Auto tab to run MT5{telegram ? '; Telegram tab to start or stop alerts only' : ''}.</Hint>
 
       <Pressable onPress={() => router.push('/(menu)/forex-strategies')}>
         <Card>
@@ -142,7 +145,7 @@ function StrategiesScreen() {
       <Pressable onPress={() => router.push('/(menu)/india-strategies')}>
         <Card>
           <Text style={styles.acc}>India Index Strategies</Text>
-          <Text style={styles.meta}>All NIFTY, BANKNIFTY and SENSEX strategies — Telegram alerts for setup, entry, TP1 and exit</Text>
+          <Text style={styles.meta}>All NIFTY, BANKNIFTY and SENSEX strategies — alerts for setup, entry, TP1 and exit</Text>
         </Card>
       </Pressable>
 
@@ -150,9 +153,11 @@ function StrategiesScreen() {
         <Pressable style={[styles.tab, tab === 'auto' && styles.tabActive]} onPress={() => setTab('auto')}>
           <Text style={styles.tabText}>Auto trade</Text>
         </Pressable>
-        <Pressable style={[styles.tab, tab === 'telegram' && styles.tabActive]} onPress={() => setTab('telegram')}>
-          <Text style={styles.tabText}>Telegram alerts</Text>
-        </Pressable>
+        <TelegramOnly>
+          <Pressable style={[styles.tab, tab === 'telegram' && styles.tabActive]} onPress={() => setTab('telegram')}>
+            <Text style={styles.tabText}>Telegram alerts</Text>
+          </Pressable>
+        </TelegramOnly>
       </View>
 
       {message ? <Text style={styles.msg}>{message}</Text> : null}
@@ -175,7 +180,7 @@ function StrategiesScreen() {
               <Text style={styles.meta}>
                 {row ? `${row.strategyId} · ${row.symbol}` : 'No setup yet — use Auto trade tab'}
               </Text>
-              {tab === 'auto' ? (
+              {tab === 'auto' || !telegram ? (
                 <View style={styles.actions}>
                   <Text style={[styles.badge, mt5On ? styles.badgeOn : styles.badgeOff]}>
                     MT5: {mt5On ? 'ON' : 'OFF'}

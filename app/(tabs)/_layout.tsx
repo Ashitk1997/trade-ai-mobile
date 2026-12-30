@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { NotificationsBell } from '@/components/NotificationsBell';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { SCREEN_FEATURE, usePlanAccess, type PlanFeature } from '@/lib/plan-access';
 import { setMarket, useMarket, useMarketMode } from '@/lib/market-choice';
 
@@ -40,6 +41,7 @@ type MenuRoute =
   | '/(menu)/india-fusion'
   | '/(menu)/owner'
   | '/(menu)/owner-customers'
+  | '/(menu)/owner-strategies'
   | '/(menu)/owner-plans'
   | '/(menu)/owner-payments'
   | '/(menu)/owner-mrpc';
@@ -105,6 +107,12 @@ const ownerSection: { title: string; links: DrawerLink[] } = {
       icon: { ios: 'person.2', android: 'group', web: 'group' },
     },
     {
+      label: 'Strategies',
+      target: { kind: 'menu', route: '/(menu)/owner-strategies' },
+      icon: { ios: 'list.bullet', android: 'checklist', web: 'checklist' },
+      subtitle: 'Show or hide for customers',
+    },
+    {
       label: 'Plans & access',
       target: { kind: 'menu', route: '/(menu)/owner-plans' },
       icon: { ios: 'square.stack.3d.up', android: 'layers', web: 'layers' },
@@ -163,13 +171,13 @@ const drawerSections: { title: string; links: DrawerLink[] }[] = [
         label: 'Index Strategies',
         target: { kind: 'menu', route: '/(menu)/india-strategies' },
         icon: { ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' },
-        subtitle: 'All strategies · Telegram alerts',
+        subtitle: 'All strategies · alerts',
       },
       {
         label: 'Nifty 500 watch',
         target: { kind: 'menu', route: '/(menu)/india-stocks' },
         icon: { ios: 'eye', android: 'visibility', web: 'visibility' },
-        subtitle: 'Ichimoku Cloud · Telegram alerts',
+        subtitle: 'Ichimoku Cloud · all stocks',
       },
       {
         label: 'Auto trade',
@@ -464,6 +472,7 @@ export default function TabLayout() {
   const { user, signOut } = useAuth();
   const { colors } = useAppTheme();
   const access = usePlanAccess();
+  const ownerAccess = useOwnerAccess();
   const market = useMarket();
   /** India-only plan: no Multi tab, no Forex menu, no forex news. */
   const indiaOnly = useMarketMode() === 'india';
@@ -618,7 +627,7 @@ export default function TabLayout() {
               {sections.map((section) => (
                 <View key={section.title} style={styles.drawerSection}>
                   <Text style={[styles.drawerSectionTitle, { color: colors.quiet }]}>{section.title}</Text>
-                  {section.links.filter((item) => !item.india || isAdmin || access.indiaOpen).map((item) => {
+                  {section.links.filter((item) => (!item.india || isAdmin || access.indiaOpen) && (!item.fusion || ownerAccess.allows('INDIA', 'FUSION_AI'))).map((item) => {
                     const feature = linkFeature(item);
                     const locked = item.fusion ? !isAdmin && access.loaded && !access.paidFeatures.includes('india_fusion')
                       : item.india ? access.indiaLocked : Boolean(feature && !access.allows(feature));

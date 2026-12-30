@@ -206,11 +206,6 @@ const HELP = {
     mr: 'Strategy ने उलट्या दिशेचा signal दिला की bot चा उघडा trade बंद.',
     hi: 'Strategy उल्टी दिशा का signal दे तो bot का खुला trade बंद.',
   },
-  atDailyCap: {
-    en: 'Stop new entries for the day (IST) once today’s closed profit reaches this many price points. Open trades are not touched. 0 = off.',
-    mr: 'आजचा बंद झालेला profit इतके price points झाला की दिवसभर (IST) नवीन entries बंद. उघडे trades तसेच राहतात. 0 = बंद.',
-    hi: 'आज का बंद हुआ profit इतने price points होते ही दिन भर (IST) नई entries बंद. खुले trades वैसे ही रहते हैं. 0 = बंद.',
-  },
   atGrowth: {
     en: 'Capital growth mode: many small trades in parallel, each closed at a small dollar profit. Built for MRPC Scalp. Trailing and pyramid are off in this mode.',
     mr: 'Capital growth mode: एकाच वेळी अनेक छोटे trades, प्रत्येक थोड्या डॉलर profit ला बंद. MRPC Scalp साठी बनवलेलं. या mode मध्ये trailing आणि pyramid बंद.',

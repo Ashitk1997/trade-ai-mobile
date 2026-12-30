@@ -16,7 +16,7 @@ export type ForexStrategy = {
 export type ForexAlertSetting = {
   id: string; strategyId: string; strategyName: string; symbol: string; timeframe: number;
   enabled: boolean; sendFree: boolean; telegramChatId: string;
-  mt5AutoTrade: boolean; accountId: string; lots: number; lastError: string;
+  mt5AutoTrade: boolean; accountId: string; lots: number; slTrail?: boolean; lastError: string;
   stats: { closed: number; wins: number; pips: number };
 };
 export type ForexAlertSignal = {

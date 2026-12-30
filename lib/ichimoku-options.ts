@@ -10,7 +10,7 @@ export type IchimokuInput = {
   maxTradesPerDay: string;
 };
 /** As the India API saves them; missing = the strategy's own rule. */
-export type StrategyOptions = { tradeSide?: IchimokuInput['tradeSide']; maxStopPercent?: number; maxTradesPerDay?: number; /** Target in R; 0 or missing = the strategy's own. */ targetR?: number; /** SL in index points; 0 or missing = the strategy's own. */ stopPoints?: number } & Partial<FvgInput>;
+export type StrategyOptions = { /** Half sold at TP1, then the SL at the entry; missing = off. */ slTrail?: boolean; tradeSide?: IchimokuInput['tradeSide']; maxStopPercent?: number; maxTradesPerDay?: number; /** Target in R; 0 or missing = the strategy's own. */ targetR?: number; /** SL in index points; 0 or missing = the strategy's own. */ stopPoints?: number } & Partial<FvgInput>;
 
 /** India target choices: R = entry to SL, in index points. */
 export const TARGET_CHOICES = [0, 1, 2, 3, 4, 5].map((value) => ({ value, label: value ? `1:${value}` : 'Strategy default' }));
@@ -67,4 +67,5 @@ export const changedOptions = (row: StrategyOptions) => [
   row.enableIfvg === false ? 'IFVG off' : '',
   row.stopPoints ? `SL ${row.stopPoints} pts` : '',
   row.targetR ? `target 1:${row.targetR}` : '',
+  row.slTrail ? 'SL trail at TP1' : '',
 ].filter(Boolean).join(' · ');

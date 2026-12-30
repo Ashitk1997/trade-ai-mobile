@@ -7,6 +7,7 @@ import type { ThemeColors } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { fvgFromIndia } from '@/lib/fvg-options';
 import { fromOptions, stopValid, toOptions } from '@/lib/ichimoku-options';
+import { SlTrailField, slTrailBuiltIn } from '@/components/SlTrailField';
 import { StopField } from '@/components/StopField';
 import { TargetField } from '@/components/TargetField';
 import { FvgFields } from '@/components/FvgFields';
@@ -26,6 +27,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
   const [targetR, setTargetR] = useState(row.targetR ?? 0);
   const [stop, setStop] = useState(row.stopPoints ? String(row.stopPoints) : '');
   const [fvg, setFvg] = useState(() => fvgFromIndia(row));
+  const [slTrail, setSlTrail] = useState(Boolean(row.slTrail));
   const valid = /^[1-9]\d*$/.test(lots.trim()) && Number(lots) % step === 0
     && (strategy?.noSlBuffer || /^\d+(\.\d+)?$/.test(buffer.trim()))
     && (!strategy?.configurable || ichimokuValid(options))
@@ -38,6 +40,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       ...(strategy?.configurable ? toOptions(options) : {}),
       ...(strategy?.fvgEntries ? fvg : {}),
       ...(strategy && !strategy.fixedTarget ? { targetR, stopPoints: Number(stop) || 0 } : {}),
+      ...(slTrailBuiltIn(row.strategyId) ? {} : { slTrail }),
     });
     if (saved) onClose();
   }
@@ -61,6 +64,10 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       {stop ? <Text style={styles.muted}>The SL buffer is not used with your own SL.</Text> : null}
       {strategy && !strategy.fixedTarget ? <TargetField value={targetR} onChange={setTargetR} /> : null}
       {row.trailRemoveTarget ? <Text style={styles.muted}>The target is not used: this strategy&apos;s trailing stop removes it.</Text> : null}
+      <SlTrailField
+        value={slTrail} onChange={setSlTrail} minLot="1 lot" builtIn={slTrailBuiltIn(row.strategyId)}
+        note="With one target, TP1 is halfway to it; without a target it is 1:1."
+      />
       {strategy?.configurable ? <IchimokuFields value={options} onChange={setOptions} options /> : null}
         {strategy?.fvgEntries ? <FvgFields value={fvg} onChange={setFvg} /> : null}
       <Text style={styles.muted}>Used from the next trade. An open trade keeps its old settings.</Text>

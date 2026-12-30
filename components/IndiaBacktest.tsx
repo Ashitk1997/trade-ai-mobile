@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { FvgFields } from '@/components/FvgFields';
 import { StopField } from '@/components/StopField';
+import { SlTrailField, slTrailBuiltIn } from '@/components/SlTrailField';
 import { TargetField } from '@/components/TargetField';
 import { fvgFromIndia } from '@/lib/fvg-options';
 import { IchimokuFields, ichimokuValid } from '@/components/IchimokuFields';
@@ -84,6 +85,7 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
   /** SL in index points for each index; '' = each strategy's own. */
   const [stops, setStops] = useState<Record<string, string>>({});
   const [trail, setTrail] = useState(TRAIL_OFF);
+  const [slTrail, setSlTrail] = useState(false);
   const [ichimoku, setIchimoku] = useState(ICHIMOKU_DEFAULT);
   const [fvg, setFvg] = useState(() => fvgFromIndia({}));
   const [rows, setRows] = useState<Backtest[]>([]);
@@ -156,7 +158,7 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
 
   async function start() {
     await act(() => indiaFetch('backtests', token, 'POST', {
-      strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}), ...(s.fvgEntries ? fvg : {}), ...(targets[s.id] ? { targetR: targets[s.id] } : {}) })),
+      strategies: chosen.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(slTrail && !slTrailBuiltIn(s.id) ? { slTrail: true } : {}), ...(s.configurable ? toOptions(ichimoku) : {}), ...(s.fvgEntries ? fvg : {}), ...(targets[s.id] ? { targetR: targets[s.id] } : {}) })),
       underlyings: chosenIndices, lots: Number(lots), from: from.trim(), to: to.trim(),
       ...(chosenIndices.some((u) => Number(stops[u])) ? { stopPoints: Object.fromEntries(chosenIndices.filter((u) => Number(stops[u])).map((u) => [u, Number(stops[u])])) } : {}),
     }));
@@ -242,6 +244,10 @@ export function IndiaBacktest({ data, token }: { data: IndiaOverview; token: str
             <FvgFields value={fvg} onChange={setFvg} />
           </View>
         ))}
+        <SlTrailField
+          value={slTrail} onChange={setSlTrail} minLot="1 lot"
+          note="With one target, TP1 is halfway to it; without a target it is 1:1. Opening Range Retest always does this."
+        />
         <IndiaTrailFields value={trail} onChange={setTrail} />
         {reason ? <Text style={styles.reason}>{reason}</Text> : null}
         <PrimaryButton label="Run backtest" loading={busy} disabled={busy || Boolean(reason)} onPress={() => void start()} />
@@ -393,7 +399,7 @@ function Report({ run, item, summary, trades }: { run: Backtest; item: Item; sum
   const twoTargets = trades.some((t) => t.spotTarget1 !== undefined);
   const { exits } = summary;
   const stats: [string, string][] = [
-    ...(item.trailDistanceR === undefined ? [] : [['SL trail', trailText(item)]] as [string, string][]),
+    ...(item.trailDistanceR === undefined ? [] : [['Trailing SL', trailText(item)]] as [string, string][]),
     ...(item.lotSize ? [['Quantity', `${run.lots} × ${item.lotSize} = ${run.lots * item.lotSize}`]] as [string, string][] : []),
     ['Winning trades', String(summary.wins)],
     ['Losing trades', String(summary.trades - summary.wins)],

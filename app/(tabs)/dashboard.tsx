@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { Screen } from '@/components/ui';
 import { IndiaPnlCard } from '@/components/IndiaPnlCard';
+import { MyResults } from '@/components/MyResults';
 import { useMarketMode } from '@/lib/market-choice';
 import { PositionsList, useOpenPositions } from '@/components/open-positions';
 import { StrategyPerformance } from '@/components/StrategyPerformance';
@@ -44,6 +45,7 @@ function IndiaDashboard() {
         </View>
       </View>
       <IndiaPnlCard />
+      <MyResults />
       <StrategyPerformance indiaOnly />
     </Screen>
   );
@@ -221,6 +223,7 @@ function DashboardScreen() {
         </View>
         <PositionsList rows={visiblePositions} showAccount={accountId === 'all'} emptyLabel="No open positions for this view" />
       </View>
+      <MyResults />
       <StrategyPerformance />
     </Screen>
   );

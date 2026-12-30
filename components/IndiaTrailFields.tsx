@@ -34,7 +34,7 @@ export function IndiaTrailFields({ value, onChange }: { value: TrailInput; onCha
   );
   return (
     <View style={styles.field}>
-      <Text style={styles.muted}>SL trail</Text>
+      <Text style={styles.muted}>Trailing SL (R)</Text>
       <View style={styles.row}>
         {chip('Off', !value.on, () => set({ on: false }))}
         {chip('On', value.on, () => set({ on: true }))}

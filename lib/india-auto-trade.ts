@@ -151,6 +151,7 @@ export type IndiaOverview = {
 
 const EXIT_LABELS: Record<string, string> = {
   TARGET: 'Target',
+  TARGET_1: 'TP1',
   CLOUD: 'Cloud exit',
   CONVERSION: 'Conversion line',
   BASE: 'Base line',
@@ -338,7 +339,7 @@ export type IndiaPositionHistory = {
   insights?: HistoryInsights;
   strategies: Array<{ id: string; name: string }>;
 };
-type InsightGroup = { id: string; name: string; trades: number; wins: number; winRate: number; pnl: number; netPnl: number };
+type InsightGroup = { id: string; name: string; trades: number; wins: number; winRate: number; pnl: number; netPnl: number; /** Null when nothing was lost. */ profitFactor?: number | null; /** Net per 100 rupees of premium paid. */ returnPct?: number | null };
 type TradeRef = { id: string; contract: string; strategyName: string; tradingDay: string; netPnl: number };
 /** Every matching trade (not only the page): wins and losses, best and worst, per strategy, index and day. */
 export type HistoryInsights = {
@@ -355,7 +356,9 @@ export type HistoryInsights = {
   byStrategy: InsightGroup[];
   byIndex: InsightGroup[];
   daily: Array<{ day: string; trades: number; netPnl: number; cumulative: number }>;
-  exits: Array<{ reason: string; label: string; count: number }>;
+  /** By the IST hour a trade was opened in. */
+  byHour?: Array<{ hour: number; trades: number; wins: number; netPnl: number }>;
+  exits: Array<{ reason: string; label: string; count: number; netPnl?: number }>;
 };
 export type ReportFile = { filename: string; mimeType: string; data: string; trades: number };
 export type ReportChats = { configured: boolean; chats: Array<{ id: string; label: string }> };

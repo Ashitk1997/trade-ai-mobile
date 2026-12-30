@@ -10,7 +10,7 @@ export function defaultTimeframeForStrategy(id: string): number {
   if (id === 'GOLD_SCALP_H1' || id === 'XAUUSD_MRPC_SWING') return 16385;
   if (id === 'XAUUSD_MRPC_SWING_H4') return 16388;
   if (id === 'GOLD_SCALP_M5' || id === 'XAUUSD_MRPC_SCALP') return 5;
-  if (id === 'XAUUSD_SESSION_BREAKOUT' || id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'ICHIMOKU_CLOUD' || id === 'FVG_IFVG') return 15;
+  if (id === 'XAUUSD_SESSION_BREAKOUT' || id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'ICHIMOKU_CLOUD' || id === 'FVG_IFVG' || id === 'GOLD_EMA_40_75') return 15;
   return 5;
 }
 
@@ -23,7 +23,7 @@ export function backtestTimeframeForStrategy(id: string): number {
 
 /** Live these run only on their own timeframe; a backtest may use any. */
 export function hasFixedLiveTimeframe(id: string): boolean {
-  return id.startsWith('GOLD_SCALP') || id.startsWith('XAUUSD_MRPC_') || id.startsWith('PDH_PDL_') || id.startsWith('SMC_GOLD_') || id === 'MTF_TREND_FOLLOWING';
+  return id.startsWith('GOLD_SCALP') || id.startsWith('XAUUSD_MRPC_') || id.startsWith('PDH_PDL_') || id.startsWith('SMC_GOLD_') || id === 'MTF_TREND_FOLLOWING' || id === 'GOLD_EMA_40_75';
 }
 
 export function strategyUsesFixedChartTimeframe(id: string): boolean {

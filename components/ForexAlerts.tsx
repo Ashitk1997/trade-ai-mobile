@@ -6,7 +6,11 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 import { IndiaDailyReport } from '@/components/IndiaDailyReport';
 import { alpha, Badge, EmptyBox } from '@/components/IndiaUi';
 import { ChatPicker, type TelegramChat } from '@/components/TelegramChatPicker';
+import { SlTrailField } from '@/components/SlTrailField';
+import { TelegramOnly } from '@/components/TelegramOnly';
 import { Card, Hint, PrimaryButton } from '@/components/ui';
+import { YearResultBox } from '@/components/YearResult';
+import type { YearResult } from '@/lib/year-results';
 import type { ThemeColors } from '@/constants/theme';
 import { useAppTheme } from '@/context/AppThemeContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
@@ -16,6 +20,7 @@ import {
   type ForexAlertsOverview, type ForexCombo, type ForexDailyReport, type ForexStrategy,
 } from '@/lib/forex-alerts';
 import { istTime } from '@/lib/india-auto-trade';
+import { useOwnerAccess } from '@/lib/owner-access';
 
 const REFRESH_MS = 10_000;
 export const SAMPLE_DONE = 'Sample messages sent. Check Telegram (they arrive about one a second).';
@@ -174,9 +179,10 @@ export function ForexTelegramCard({ data, busy, act, groups }: { data: ForexAler
 }
 
 export function ForexReport({ data }: { data: ForexAlertsOverview }) {
+  const { telegram } = useOwnerAccess();
   return (
     <IndiaDailyReport
-      data={data} note="Pips picture of the alerts. Sent to the default group at 11:30 PM IST, Monday to Friday."
+      data={data} note={`Pips picture of the alerts.${telegram ? ' Sent to the default group at 11:30 PM IST, Monday to Friday.' : ''}`}
       fetchReport={(day, token) => forexAlertsFetch<ForexDailyReport>(`report/${day}`, token)}
     />
   );
@@ -215,21 +221,29 @@ export function ForexAlertRow({ row, data, busy, act, groups }: {
           thumbColor={row.enabled ? colors.accent : colors.muted}
         />
       </View>
+      {row.mt5AutoTrade ? (
+        <SlTrailField
+          value={Boolean(row.slTrail)} onChange={(next) => { if (!busy) void act(`settings/${row.id}`, 'PATCH', { slTrail: next }); }}
+          minLot="0.01 lot" note="Only for the MT5 order; TP1 is halfway to the target."
+        />
+      ) : null}
       <View style={styles.row}>
         <Text style={styles.muted}>
           Pips <Text style={[styles.num, row.stats.pips > 0 ? styles.profit : row.stats.pips < 0 ? styles.loss : null]}>{pipsText(row.stats.pips)}</Text>
           {'   '}Closed <Text style={styles.num}>{row.stats.closed}{row.stats.closed ? ` · ${rate}%` : ''}</Text>
         </Text>
         <View style={styles.rowActions}>
-          <Pressable
-            accessibilityRole="button" accessibilityLabel={`Send sample messages of ${row.strategyName}`} disabled={sampleOff}
-            onPress={() => void act('test', 'POST', {
-              strategyId: row.strategyId, symbol: row.symbol, timeframe: row.timeframe,
-              ...(row.telegramChatId ? { telegramChatId: row.telegramChatId } : {}),
-            }, SAMPLE_DONE)}
-          >
-            <Text style={[styles.link, sampleOff && styles.disabled]}>Sample</Text>
-          </Pressable>
+          <TelegramOnly>
+            <Pressable
+              accessibilityRole="button" accessibilityLabel={`Send sample messages of ${row.strategyName}`} disabled={sampleOff}
+              onPress={() => void act('test', 'POST', {
+                strategyId: row.strategyId, symbol: row.symbol, timeframe: row.timeframe,
+                ...(row.telegramChatId ? { telegramChatId: row.telegramChatId } : {}),
+              }, SAMPLE_DONE)}
+            >
+              <Text style={[styles.link, sampleOff && styles.disabled]}>Sample</Text>
+            </Pressable>
+          </TelegramOnly>
           <Pressable
             accessibilityRole="button" accessibilityLabel={`Remove ${row.strategyName} ${row.symbol}`} disabled={busy}
             onPress={() => void act(`settings/${row.id}`, 'DELETE')}
@@ -238,30 +252,32 @@ export function ForexAlertRow({ row, data, busy, act, groups }: {
           </Pressable>
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={() => setEditChat(!editChat)}>
-        <Text style={styles.link}>{row.telegramChatId ? chatName(row.telegramChatId) : 'Default group'} · change</Text>
-      </Pressable>
-      {data.channel.freeChatId ? (
-        <View style={styles.row}>
-          <Text style={styles.muted}>Entries to the free group</Text>
-          <Switch
-            accessibilityLabel={`Send entries of ${row.strategyName} to the free group`}
-            value={row.sendFree} disabled={busy}
-            onValueChange={(sendFree) => void act(`settings/${row.id}`, 'PATCH', { sendFree })}
-            trackColor={{ true: colors.accentDim, false: colors.line }}
-            thumbColor={row.sendFree ? colors.accent : colors.muted}
-          />
-        </View>
-      ) : null}
-      {editChat ? (
-        <View style={styles.field}>
-          <ChatPicker value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for this alert" />
-          <PrimaryButton
-            label="Save" disabled={busy}
-            onPress={() => void act(`settings/${row.id}`, 'PATCH', { telegramChatId: chat.trim() }, 'Chat saved.').then((ok) => ok && setEditChat(false))}
-          />
-        </View>
-      ) : null}
+      <TelegramOnly>
+        <Pressable accessibilityRole="button" onPress={() => setEditChat(!editChat)}>
+          <Text style={styles.link}>{row.telegramChatId ? chatName(row.telegramChatId) : 'Default group'} · change</Text>
+        </Pressable>
+        {data.channel.freeChatId ? (
+          <View style={styles.row}>
+            <Text style={styles.muted}>Entries to the free group</Text>
+            <Switch
+              accessibilityLabel={`Send entries of ${row.strategyName} to the free group`}
+              value={row.sendFree} disabled={busy}
+              onValueChange={(sendFree) => void act(`settings/${row.id}`, 'PATCH', { sendFree })}
+              trackColor={{ true: colors.accentDim, false: colors.line }}
+              thumbColor={row.sendFree ? colors.accent : colors.muted}
+            />
+          </View>
+        ) : null}
+        {editChat ? (
+          <View style={styles.field}>
+            <ChatPicker value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for this alert" />
+            <PrimaryButton
+              label="Save" disabled={busy}
+              onPress={() => void act(`settings/${row.id}`, 'PATCH', { telegramChatId: chat.trim() }, 'Chat saved.').then((ok) => ok && setEditChat(false))}
+            />
+          </View>
+        ) : null}
+      </TelegramOnly>
       {row.lastError ? <Text style={styles.loss}>{row.lastError}</Text> : null}
     </View>
   );
@@ -287,6 +303,7 @@ export function ForexAddAlert({ data, busy, addMany, groups, initial, only }: {
   const [trade, setTrade] = useState(false);
   const [accountId, setAccountId] = useState(data.accounts[0]?.id ?? '');
   const [lots, setLots] = useState('0.01');
+  const [slTrail, setSlTrail] = useState(false);
 
   const picked = strategies.filter((s) => chosen.includes(s.id));
   const anyCandle = picked.some((s) => s.kind === 'candlestick');
@@ -307,7 +324,7 @@ export function ForexAddAlert({ data, busy, addMany, groups, initial, only }: {
     const withTrade = trade && anyCandle;
     if (withTrade && !accountId) return void addMany([], ['MT5 auto trade needs an MT5 account'], {});
     void addMany(rows, skipped, { sendFree, ...(chat.trim() ? { telegramChatId: chat.trim() } : {}) },
-      withTrade ? { mt5AutoTrade: true, accountId, lots: Number(lots) || 0.01 } : undefined);
+      withTrade ? { mt5AutoTrade: true, accountId, lots: Number(lots) || 0.01, ...(slTrail ? { slTrail: true } : {}) } : undefined);
   }
 
   return (
@@ -362,24 +379,26 @@ export function ForexAddAlert({ data, busy, addMany, groups, initial, only }: {
           );
         })}
       </View>
-      <View style={styles.field}>
-        <Text style={styles.muted}>Telegram group</Text>
-        <ChatPicker value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for these alerts" />
-      </View>
-      {data.channel.freeChatId ? (
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Text style={styles.text}>Also send entries to the free group</Text>
-            <Text style={styles.quiet}>
-              Entry only, once price is {symbols.length === 1 ? freeStepText(symbols[0]) : '$2 (gold) or 10 pips'} past it; then “++” at every further step until TP2.
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel="Also send entries to the free group" value={sendFree} onValueChange={setSendFree}
-            trackColor={{ true: colors.accentDim, false: colors.line }} thumbColor={sendFree ? colors.accent : colors.muted}
-          />
+      <TelegramOnly>
+        <View style={styles.field}>
+          <Text style={styles.muted}>Telegram group</Text>
+          <ChatPicker value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for these alerts" />
         </View>
-      ) : null}
+        {data.channel.freeChatId ? (
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Text style={styles.text}>Also send entries to the free group</Text>
+              <Text style={styles.quiet}>
+                Entry only, once price is {symbols.length === 1 ? freeStepText(symbols[0]) : '$2 (gold) or 10 pips'} past it; then “++” at every further step until TP2.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Also send entries to the free group" value={sendFree} onValueChange={setSendFree}
+              trackColor={{ true: colors.accentDim, false: colors.line }} thumbColor={sendFree ? colors.accent : colors.muted}
+            />
+          </View>
+        ) : null}
+      </TelegramOnly>
       {anyCandle ? (
         <View style={styles.row}>
           <View style={styles.flex}>
@@ -408,6 +427,7 @@ export function ForexAddAlert({ data, busy, addMany, groups, initial, only }: {
             <Text style={styles.muted}>Lots (only for the order; never shown in alerts)</Text>
             <TextInput style={styles.input} value={lots} onChangeText={setLots} keyboardType="decimal-pad" accessibilityLabel="Lots" />
           </View>
+          <SlTrailField value={slTrail} onChange={setSlTrail} minLot="0.01 lot" note="TP1 is halfway to the target. Only for the order, not the alerts." />
         </>
       ) : null}
       <PrimaryButton
@@ -419,8 +439,8 @@ export function ForexAddAlert({ data, busy, addMany, groups, initial, only }: {
   );
 }
 
-export function ForexStrategyCard({ strategy, count, onAdd, onSample, sampleBlocked }: {
-  strategy: ForexStrategy; count: number; onAdd: () => void; onSample: () => void; sampleBlocked: boolean;
+export function ForexStrategyCard({ strategy, count, onAdd, onSample, sampleBlocked, yearResults }: {
+  strategy: ForexStrategy; count: number; onAdd: () => void; onSample: () => void; sampleBlocked: boolean; yearResults: YearResult[] | null;
 }) {
   const styles = useThemedStyles(createStyles);
   return (
@@ -435,16 +455,19 @@ export function ForexStrategyCard({ strategy, count, onAdd, onSample, sampleBloc
           {sideText(strategy.side)} · {strategy.timeframes.map(timeframeLabel).join(' · ')} · {strategy.symbols.length === 1 ? `${strategy.symbols[0]} only` : `${strategy.symbols.length} symbols`}
         </Text>
       </Pressable>
+      <YearResultBox results={yearResults} strategyId={strategy.id} currency="USD" />
       <View style={styles.row}>
         <Text style={styles.muted}>{count ? `${count} alert${count === 1 ? '' : 's'} set` : 'No alert yet'}</Text>
         <View style={styles.rowActions}>
-          <Pressable
-            accessibilityRole="button" accessibilityLabel={`Send sample messages of ${strategy.name}`}
-            accessibilityHint={sampleBlocked ? 'Save a default Telegram group first' : undefined}
-            style={[styles.smallBtn, sampleBlocked && styles.disabled]} disabled={sampleBlocked} onPress={onSample}
-          >
-            <Text style={styles.smallBtnText}>Sample</Text>
-          </Pressable>
+          <TelegramOnly>
+            <Pressable
+              accessibilityRole="button" accessibilityLabel={`Send sample messages of ${strategy.name}`}
+              accessibilityHint={sampleBlocked ? 'Save a default Telegram group first' : undefined}
+              style={[styles.smallBtn, sampleBlocked && styles.disabled]} disabled={sampleBlocked} onPress={onSample}
+            >
+              <Text style={styles.smallBtnText}>Sample</Text>
+            </Pressable>
+          </TelegramOnly>
           <Pressable accessibilityRole="button" style={styles.smallBtn} onPress={onAdd}>
             <Text style={styles.smallBtnText}>Add alert</Text>
           </Pressable>

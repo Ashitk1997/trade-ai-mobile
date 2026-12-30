@@ -7,6 +7,7 @@ import { Card, PrimaryButton } from '@/components/ui';
 import type { ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { alertsFetch, istToday, type AlertsOverview, type DailyReport } from '@/lib/india-strategies';
 
 const DAY_MS = 86_400_000;
@@ -29,6 +30,7 @@ export function IndiaDailyReport({ data, fetchReport, note }: {
 }) {
   const styles = useThemedStyles(createStyles);
   const { token } = useAuth();
+  const { telegram } = useOwnerAccess();
   const [day, setDay] = useState(istToday());
   const [report, setReport] = useState<ReportPicture | null>(null);
   const [ratio, setRatio] = useState(1.6);
@@ -79,10 +81,10 @@ export function IndiaDailyReport({ data, fetchReport, note }: {
     <Card>
       <Text style={styles.title}>Daily report</Text>
       <Text style={styles.muted}>
-        {note ?? 'Sent after 3:16 PM, once every trade of the day is closed: to the groups the alerts went to (else the default group) and to the free group. 1 lot each. Send /report in a group for it anytime.'}
-        {data.channel.reportDay === today ? ' Today’s report was sent.' : ''}
+        {note ?? (!telegram ? 'P&L picture of the alerts. 1 lot each.' : 'Sent after 3:16 PM, once every trade of the day is closed: to the groups the alerts went to (else the default group) and to the free group. 1 lot each. Send /report in a group for it anytime.')}
+        {telegram && data.channel.reportDay === today ? ' Today’s report was sent.' : ''}
       </Text>
-      {data.channel.reportError ? <Text style={styles.error}>{data.channel.reportError}</Text> : null}
+      {telegram && data.channel.reportError ? <Text style={styles.error}>{data.channel.reportError}</Text> : null}
       <View style={styles.dayRow}>
         <Pressable accessibilityRole="button" accessibilityLabel="Day before" style={styles.arrow} onPress={() => pick(shiftDay(day, -1))}>
           <Text style={styles.arrowText}>‹</Text>

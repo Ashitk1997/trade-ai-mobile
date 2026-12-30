@@ -76,11 +76,11 @@ export type FusionBacktestStats = FusionTradeStats & {
 export type FusionBacktestGroup = { name: string; stats: FusionBacktestStats };
 export type FusionBacktestTrade = {
   underlying: string; tradingDay: string; optionType: 'CE' | 'PE'; strike: number; entryAt: number; exitAt: number; spotEntry: number; spotExit: number;
-  exitReason: 'TARGET' | 'STOP_LOSS' | 'SQUARE_OFF' | 'REVERSED'; target1At?: number; r: number; premiumEntry: number; premiumExit: number;
+  exitReason: 'TARGET' | 'STOP_LOSS' | 'BREAKEVEN' | 'SQUARE_OFF' | 'REVERSED'; target1At?: number; r: number; premiumEntry: number; premiumExit: number;
   premiumHigh: number; netPnl: number; score: number;
 };
 export type FusionBacktest = {
-  _id: string; from: string; to: string; underlyings: string[]; alertUntil: AlertUntil;
+  _id: string; from: string; to: string; underlyings: string[]; alertUntil: AlertUntil; slTrail?: boolean;
   status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'; active: boolean; progress: number; error?: string;
   lotSizes?: Record<string, number>; summary?: FusionBacktestStats; byIndex?: FusionBacktestGroup[];
   months?: Array<{ month: string; trades: number; netPnl: number }>;

@@ -134,3 +134,7 @@ export const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateStr
 export const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
 export const statusLabel = (s: string | null | undefined) =>
   s === 'past_due' ? 'Expired' : s === 'trialing' ? 'Trial' : s ?? '—';
+
+/** A strategy on the owner's list; `enabled` is the switch for all customers. */
+export type OwnerStrategyRow = { key: string; market: 'FOREX' | 'INDIA'; id: string; name: string; code: string; enabled: boolean };
+export const STRATEGY_MARKETS = [['FOREX', 'Forex'], ['INDIA', 'India']] as const;
