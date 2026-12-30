@@ -35,7 +35,7 @@ export function buildIndiaCandlestickConfigUpsertBody(
     const v = merged[key];
     if (v === undefined || v === null) continue;
     if (typeof v === 'string' && v.trim() === '' && key !== 'telegramChatId') continue;
-    body[key] = v as IndiaCandlestickConfigUpsert[typeof key];
+    Object.assign(body, { [key]: v });
   }
   if (patch.enabled !== undefined) body.enabled = Boolean(patch.enabled);
   if ('telegramChatId' in patch && typeof patch.telegramChatId === 'string') {

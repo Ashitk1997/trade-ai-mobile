@@ -72,7 +72,7 @@ export function buildCandlestickConfigUpsertBody(
     const v = merged[key];
     if (v === undefined || v === null) continue;
     if (typeof v === 'string' && v.trim() === '' && key !== 'telegramChatId') continue;
-    body[key] = v as CandlestickConfigUpsert[typeof key];
+    Object.assign(body, { [key]: v });
   }
   if (patch.enabled !== undefined) body.enabled = Boolean(patch.enabled);
   if (patch.mt5AutoTradeEnabled !== undefined) body.mt5AutoTradeEnabled = Boolean(patch.mt5AutoTradeEnabled);
