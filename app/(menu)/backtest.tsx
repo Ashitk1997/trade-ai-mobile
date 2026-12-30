@@ -31,8 +31,10 @@ type BacktestSummary = {
   netPoints: number;
 };
 
+type Realistic = { trades: number; wins: number; losses: number; winRate: number; profitFactor: number | null; netPoints: number; pnlUsd: number };
+
 /** The part of the backtest report this screen shows. */
-type BacktestReport = { summary: { signals: number; wins: number; losses: number; winRate: number; netPoints: number }; historyNote: string };
+type BacktestReport = { realisticNote?: string; dataWarning?: string; summary: { realistic?: Realistic; signals: number; wins: number; losses: number; winRate: number; netPoints: number }; historyNote: string };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A date in India, `days` before today, as YYYY-MM-DD. */
@@ -61,6 +63,8 @@ export default function BacktestScreen() {
   const [resultProtectionDetails, setResultProtectionDetails] = useState('');
   const [resultStopLoss, setResultStopLoss] = useState<number | null>(null);
   const [result, setResult] = useState<BacktestSummary | null>(null);
+  /** The same trades followed on smaller candles, after the spread. */
+  const [realistic, setRealistic] = useState<{ result?: Realistic; note?: string; warning?: string }>({});
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
   const { strategy: picked } = useLocalSearchParams<{ strategy?: string }>();
   const [strategyId, setStrategyId] = useState('GOLD_SCALP');
@@ -116,7 +120,7 @@ export default function BacktestScreen() {
       setError('Lots must be between 0.01 and 100 in 0.01 increments.');
       return;
     }
-    if (!candlestick && (!DAY.test(from.trim()) || !DAY.test(to.trim()) || from.trim() > to.trim())) {
+    if ((!DAY.test(from.trim()) || !DAY.test(to.trim()) || from.trim() > to.trim())) {
       setError('Enter the dates as YYYY-MM-DD, the start first.');
       return;
     }
@@ -140,16 +144,17 @@ export default function BacktestScreen() {
     setBusy(true);
     setError('');
     setResult(null);
+    setRealistic({});
     try {
       setResultName(`${catalog.find((row) => row.id === strategyId)?.name ?? strategyId} · ${labelOf(timeframe)}`);
       setResultNote('');
       if (candlestick) {
-        const cs = await apiFetch<{ dataSource?: string; report: BacktestSummary & { netProfit: number; winRate: number } }>(
+        const cs = await apiFetch<{ dataSource?: string; realistic?: Realistic; realisticNote?: string; dataWarning?: string; report: BacktestSummary & { netProfit: number; winRate: number } }>(
           `/candlestick-strategies/${strategyId}/backtest`,
           {
             token,
             method: 'POST',
-            body: JSON.stringify({ ...(accountId ? { accountId } : {}), symbol: 'XAUUSD', timeframe: chartMinutesToCandlestickTf(timeframe), ...(slTrail ? { slTrail: true, lots: lotsNum } : {}) }),
+            body: JSON.stringify({ ...(accountId ? { accountId } : {}), symbol: 'XAUUSD', fromDate: from.trim(), toDate: to.trim(), timeframe: chartMinutesToCandlestickTf(timeframe), lots: lotsNum, ...(slTrail ? { slTrail: true } : {}) }),
           },
         );
         setResult({
@@ -159,6 +164,7 @@ export default function BacktestScreen() {
           winRate: cs.report.winRate * 100,
           netPoints: cs.report.netProfit,
         });
+        setRealistic({ result: cs.realistic, note: cs.realisticNote, warning: cs.dataWarning });
         if (cs.dataSource && cs.dataSource !== 'MT5') setResultNote(`Candle source: ${cs.dataSource}. Connect MT5 for your broker's candles.`);
         setResultStopLoss(null);
         return;
@@ -198,7 +204,8 @@ export default function BacktestScreen() {
           }),
         }),
       });
-      const { signals, ...summary } = payload.summary;
+      const { signals, realistic: real, ...summary } = payload.summary;
+      setRealistic({ result: real, note: payload.realisticNote, warning: payload.dataWarning });
       setResult({ ...summary, totalTrades: signals });
       setResultNote(payload.historyNote);
       setResultStopLoss(strategyId === GOLD_EMA_ID ? null : stopLossNum);
@@ -252,14 +259,10 @@ export default function BacktestScreen() {
         {!candlestick && timeframe === 1 ? (
           <Text style={styles.label}>M1: only about the last 14 trading days of the chosen dates are tested, and it can take up to a minute.</Text>
         ) : null}
-        {!candlestick ? (
-          <>
-            <Text style={styles.label}>From (YYYY-MM-DD)</Text>
-            <TextInput value={from} onChangeText={setFrom} autoCorrect={false} style={styles.input} />
-            <Text style={styles.label}>To (YYYY-MM-DD)</Text>
-            <TextInput value={to} onChangeText={setTo} autoCorrect={false} style={styles.input} />
-          </>
-        ) : null}
+        <Text style={styles.label}>From (YYYY-MM-DD)</Text>
+        <TextInput value={from} onChangeText={setFrom} autoCorrect={false} style={styles.input} />
+        <Text style={styles.label}>To (YYYY-MM-DD)</Text>
+        <TextInput value={to} onChangeText={setTo} autoCorrect={false} style={styles.input} />
         <Text style={styles.label}>Broker account</Text>
         {accounts.some((a) => a.connectionStatus === 'CONNECTED') ? null : (
           <Text style={styles.label}>No MT5 account is connected: the backtest uses free data (Yahoo). Gold is then the futures price.</Text>
@@ -358,6 +361,17 @@ export default function BacktestScreen() {
           {resultStopLoss === null ? null : <Text style={styles.stat}>Max SL tested: {resultStopLoss} price points</Text>}
           <Text style={styles.stat}>Protection: {resultProtection === 'OFF' ? 'Off' : resultProtection}</Text>
           {resultProtectionDetails ? <Text style={styles.stat}>{resultProtectionDetails}</Text> : null}
+          {realistic.warning ? <Text style={styles.error}>{realistic.warning}</Text> : null}
+          {realistic.result ? (
+            <>
+              <Text style={styles.heading}>Realistic result</Text>
+              <Text style={styles.stat}>P/L: {realistic.result.pnlUsd < 0 ? '−' : ''}${Math.abs(realistic.result.pnlUsd).toFixed(2)} · Net points: {realistic.result.netPoints.toFixed(1)}</Text>
+              <Text style={styles.stat}>Win rate: {realistic.result.winRate.toFixed(1)}% · Wins / losses: {realistic.result.wins} / {realistic.result.losses}</Text>
+              <Text style={styles.stat}>Profit factor: {realistic.result.profitFactor === null ? '—' : realistic.result.profitFactor.toFixed(2)}</Text>
+              {realistic.note ? <Text style={styles.label}>{realistic.note}</Text> : null}
+              <Text style={styles.heading}>Original backtest</Text>
+            </>
+          ) : null}
           <Text style={styles.stat}>Trades: {result.totalTrades}</Text>
           <Text style={styles.stat}>Wins / losses: {result.wins} / {result.losses}</Text>
           <Text style={styles.stat}>Win rate: {result.winRate.toFixed(1)}%</Text>
@@ -380,6 +394,7 @@ function createStyles(theme: ThemeColors) {
   picker: { color: theme.text },
   input: { borderWidth: 1, borderColor: theme.line, borderRadius: 8, color: theme.text, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8 },
   stat: { color: theme.text, fontSize: 13, marginBottom: 6 },
+  heading: { color: theme.text, fontSize: 15, fontWeight: '700', marginTop: 10, marginBottom: 6 },
   error: { color: theme.red, marginTop: 10 },
   });
 }

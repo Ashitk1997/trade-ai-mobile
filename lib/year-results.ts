@@ -16,6 +16,8 @@ export type YearResult = {
   /** Rupees for 2 lots after charges (estimate), or dollars for 0.01 lot. */
   money?: number;
   currency: 'INR' | 'USD';
+  /** The same trades followed on smaller candles, after the spread. Forex only. */
+  realistic?: { trades: number; winRate: number; net: number; money?: number };
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -73,5 +75,5 @@ export function sortByYear<T extends { id: string }>(strategies: T[], results: Y
 /** Said once above the strategies: what the numbers are, and what to be careful about. */
 export const YEAR_NOTES: Record<YearResult['currency'], string> = {
   INR: 'Each card shows the backtest of the last year with default settings. ₹ is for 2 lots after charges, from calculated option prices: real option results are usually lower. Index points are exact.',
-  USD: 'Each card shows the backtest of the last year with default settings, or of a shorter time where the broker has no older candles. $ is for 0.01 lot before spread and costs: auto trade usually earns less. USDJPY is counted at 150 yen a dollar.',
+  USD: 'Each card shows the backtest of the last year with default settings, or of a shorter time where the broker has no older candles. $ is for 0.01 lot before spread and costs: auto trade usually earns less. The Realistic line follows the same trades on smaller candles and pays the spread. USDJPY is counted at 150 yen a dollar.',
 };
