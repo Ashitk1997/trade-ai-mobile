@@ -9,10 +9,10 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "buildNumber": "34"
+      "buildNumber": "35"
     },
     "android": {
-      "versionCode": 34,
+      "versionCode": 35,
       "package": "com.tradeai.pro",
       "adaptiveIcon": {
         "backgroundColor": "#101413",
