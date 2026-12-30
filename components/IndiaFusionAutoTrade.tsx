@@ -34,7 +34,7 @@ export function IndiaFusionAutoTrade({ token }: { token: string }) {
 
   const load = useCallback(async () => {
     try {
-      setData(await indiaFetch<IndiaOverview>('', token));
+      setData(await indiaFetch<IndiaOverview>('overview', token));
       setNow(Date.now());
       setLoadError('');
     } catch (error) {
