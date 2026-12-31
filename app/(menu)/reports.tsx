@@ -11,6 +11,8 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 
 
 type Report = {
+  /** Live rupees for a dollar; missing when no rate is known. */
+  usdInr?: number;
   period?: string;
   trades?: Array<{
     ticket: number;
@@ -31,7 +33,7 @@ type Report = {
   byStrategy?: Array<{ strategyId?: string; trades?: number; wins?: number; losses?: number; usd?: number; inr?: number; pips?: number }>;
   totals?: {
     trades?: number; wins?: number; losses?: number; pips?: number; usd?: number; inr?: number;
-    high?: { trades: number; pips: number; usd: number; inr: number; missedUsd: number };
+    high?: { trades: number; pips: number; usd: number; inr?: number; missedUsd: number };
   };
 };
 
@@ -50,7 +52,7 @@ export default function ReportsScreen() {
     setError('');
     try {
       setReport(
-        await apiFetch<Report>(`/auto-trade/reports?period=${period}&usdInr=84`, { token }),
+        await apiFetch<Report>(`/auto-trade/reports?period=${period}`, { token }),
       );
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load report.');
@@ -96,10 +98,11 @@ export default function ReportsScreen() {
             <Text style={styles.meta}>
               {report.totals?.trades ?? 0} trades · {report.totals?.wins ?? 0} wins · {report.totals?.losses ?? 0} losses
             </Text>
+            {report.usdInr ? <Text style={styles.meta}>$1 = ₹{report.usdInr.toFixed(2)} (live rate)</Text> : null}
             <Text style={styles.meta}>Pips: {report.totals?.pips?.toFixed(1) ?? '0.0'}</Text>
             {report.totals?.high ? (
               <Text style={[styles.meta, { color: '#e7b66c' }]}>
-                🚀 High P/L {report.totals.high.usd.toFixed(2)} USD · ₹{report.totals.high.inr.toFixed(0)} · {report.totals.high.pips.toFixed(1)} pips
+                🚀 High P/L {report.totals.high.usd.toFixed(2)} USD{report.totals.high.inr === undefined ? '' : ` · ₹${report.totals.high.inr.toFixed(0)}`} · {report.totals.high.pips.toFixed(1)} pips
                 {'\n'}Missed {report.totals.high.missedUsd.toFixed(2)} USD ({report.totals.high.trades} trades)
               </Text>
             ) : null}
