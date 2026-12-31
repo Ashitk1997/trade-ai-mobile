@@ -18,7 +18,7 @@ import {
 } from '@/lib/profit-protect-types';
 
 type FusionAccountRow = { accountId: string; volume: number; profitProtect?: ProfitProtectSettings };
-type FusionSettings = { slTrail?: boolean; mt5AutoTradeEnabled?: boolean; mt5AutoTradeAccounts?: FusionAccountRow[] };
+type FusionSettings = { slTrail?: boolean; mt5AutoTradeEveryAlert?: boolean; mt5AutoTradeEnabled?: boolean; mt5AutoTradeAccounts?: FusionAccountRow[] };
 
 /** Same defaults as the API (fusion-ai-profit-protect.ts) for an account saved without settings. */
 const FUSION_DEFAULTS: ProfitProtectSettings = {
@@ -98,14 +98,14 @@ export function FusionProtectionCard() {
     }
   }
 
-  async function saveSlTrail(slTrail: boolean) {
+  async function saveSwitch(change: Pick<FusionSettings, 'slTrail' | 'mt5AutoTradeEveryAlert'>, done: string) {
     if (!token) return;
     setBusy(true);
     setMsg('');
     setError('');
     try {
-      setSettings(await apiFetch<FusionSettings>('/fusion-agent/settings', { method: 'PATCH', token, body: JSON.stringify({ slTrail }) }));
-      setMsg(`SL trail is ${slTrail ? 'on' : 'off'} for new alerts and trades.`);
+      setSettings(await apiFetch<FusionSettings>('/fusion-agent/settings', { method: 'PATCH', token, body: JSON.stringify(change) }));
+      setMsg(done);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save Fusion settings');
     } finally {
@@ -126,7 +126,7 @@ export function FusionProtectionCard() {
             <Text style={{ color: colors.text, fontWeight: '700' }}>SL trail at TP1</Text>
             <Hint>At TP1 the SL moves to the entry. MT5 trades also close 50%; 0.01 lot is held whole. New alerts and trades only.</Hint>
           </View>
-          <Switch value={Boolean(settings.slTrail)} disabled={busy} onValueChange={(value) => void saveSlTrail(value)}
+          <Switch value={Boolean(settings.slTrail)} disabled={busy} onValueChange={(slTrail) => void saveSwitch({ slTrail }, `SL trail is ${slTrail ? 'on' : 'off'} for new alerts and trades.`)}
             trackColor={{ true: colors.accent, false: colors.line }} />
         </View>
       ) : null}
@@ -140,6 +140,15 @@ export function FusionProtectionCard() {
             {`Auto-trade is ${settings.mt5AutoTradeEnabled ? 'ON' : 'OFF'} · ${count} account(s). One set of settings is used for all of them. Accounts, lots and on/off are changed on web.`}
           </Hint>
           {settings.slTrail ? <Hint>SL trail is on: new trades do not use the profit booking below. SL protection still works.</Hint> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '700' }}>Trade every alert</Text>
+              <Hint>On: each alert opens its own trade, also while earlier ones run. There is no limit, so several SLs can hit together. Off: one trade at a time per symbol and side.</Hint>
+            </View>
+            <Switch accessibilityLabel="Trade every alert" value={Boolean(settings.mt5AutoTradeEveryAlert)} disabled={busy}
+              onValueChange={(on) => void saveSwitch({ mt5AutoTradeEveryAlert: on }, on ? 'Every new alert is traded.' : 'One trade at a time per symbol and side.')}
+              trackColor={{ true: colors.accent, false: colors.line }} />
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.text, fontWeight: '700' }}>Profit protect</Text>
