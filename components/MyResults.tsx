@@ -20,7 +20,7 @@ type Results = {
 type BacktestRow = { strategyId: string; trades: number; winRate: number };
 type Backtest = { india?: { rows: BacktestRow[] } | null; forex?: { rows: BacktestRow[] } | null; forexEngine?: { rows: BacktestRow[] } | null };
 
-type ResultDay = { day: string; trades: number; net: number; cumulative: number };
+export type ResultDay = { day: string; trades: number; net: number; cumulative: number };
 
 const PERIODS = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '3 months' }, { days: 365, label: '1 year' }];
 const SOURCE: Record<Source, string> = { LIVE: 'India live', PAPER: 'India paper', FOREX: 'Forex' };
@@ -59,7 +59,7 @@ const CHART = 132;
 const dayText = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
 /** What each day made, up or down from one line. Touch or slide to read a bar. */
-function DayBars({ daily, money }: { daily: ResultDay[]; money: (value: number) => string }) {
+export function DayBars({ daily, money }: { daily: ResultDay[]; money: (value: number) => string }) {
   const styles = useThemedStyles(createStyles);
   const [active, setActive] = useState<number | null>(null);
   const [width, setWidth] = useState(0);

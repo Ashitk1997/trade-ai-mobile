@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { FusionAlerts } from '@/components/FusionAlerts';
 import { FusionProtectionCard } from '@/components/FusionProtectionCard';
 import { Card, Eyebrow, Hint, PrimaryButton, Screen, Title } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -17,20 +18,6 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { apiFetch } from '@/lib/api';
 
 type Tab = 'journal' | 'alerts' | 'news' | 'protection';
-
-type FusionAlert = {
-  _id?: string;
-  symbol?: string;
-  timeframe?: string;
-  decision?: string;
-  finalScore?: number;
-  pulseSummary?: string;
-  signalStrategy?: string;
-  learnedStrategy?: string;
-  entry?: number;
-  sl?: number;
-  tp1?: number;
-};
 
 type FusionJournalEntry = {
   _id: string;
@@ -61,19 +48,11 @@ type FusionStatus = {
   checks?: { candles_in_db?: number; alerts_saved?: number };
 };
 
-function strategyDisplayName(alert: FusionAlert): string | undefined {
-  const name = alert.signalStrategy?.trim() || alert.learnedStrategy?.trim();
-  if (!name) return undefined;
-  if (name === 'FUSION_BULLISH') return 'Fusion Bullish (T+N+S)';
-  if (name === 'FUSION_BEARISH') return 'Fusion Bearish (T+N+S)';
-  return name.replace(/_/g, ' ');
-}
-
 export default function FusionAgentScreen() {
   const { token } = useAuth();
   const { colors } = useAppTheme();
   const [tab, setTab] = useState<Tab>('journal');
-  const [alerts, setAlerts] = useState<FusionAlert[]>([]);
+  const [alertsVersion, setAlertsVersion] = useState(0);
   const [journal, setJournal] = useState<FusionJournalEntry[]>([]);
   const [news, setNews] = useState<FusionNewsItem[]>([]);
   const [study, setStudy] = useState<FusionStudy | null>(null);
@@ -85,10 +64,10 @@ export default function FusionAgentScreen() {
 
   const load = useCallback(async () => {
     if (!token) return;
+    setAlertsVersion((now) => now + 1);
     // Each part shows on its own: a slow or failed one does not hold back the others.
     const parts = await Promise.allSettled([
       apiFetch<FusionStatus>('/fusion-agent/status', { token, skipLoader: true }).then(setStatus),
-      apiFetch<FusionAlert[]>('/fusion-agent/alerts', { token, skipLoader: true }).then(setAlerts),
       apiFetch<FusionJournalEntry[]>('/fusion-agent/journal', { token, skipLoader: true }).then(setJournal),
       apiFetch<FusionNewsItem[]>('/fusion-agent/news', { token, skipLoader: true }).then(setNews),
     ]);
@@ -199,30 +178,7 @@ export default function FusionAgentScreen() {
           ))}
         </View>
 
-        {tab === 'alerts' && (
-          <>
-            <PrimaryButton label="Scan now" onPress={() => void runScan()} />
-            {alerts.length === 0 ? (
-              <Card>
-                <Text style={{ color: colors.muted }}>No fusion alerts yet.</Text>
-              </Card>
-            ) : (
-              alerts.map((a) => (
-                <Card key={String(a._id)}>
-                  <Text style={[styles.alertTitle, { color: colors.text }]}>
-                    {a.symbol} {a.timeframe} · {a.decision}
-                  </Text>
-                  {strategyDisplayName(a) ? (
-                    <Text style={{ color: colors.accent, marginTop: 6 }}>
-                      Strategy: {strategyDisplayName(a)}
-                    </Text>
-                  ) : null}
-                  <Text style={{ color: colors.muted, marginTop: 6 }}>{a.pulseSummary}</Text>
-                </Card>
-              ))
-            )}
-          </>
-        )}
+        {tab === 'alerts' && token ? <FusionAlerts token={token} version={alertsVersion} onScan={runScan} /> : null}
 
         {tab === 'journal' && (
           <>
