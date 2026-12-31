@@ -8,6 +8,7 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { fvgFromIndia } from '@/lib/fvg-options';
 import { fromOptions, stopValid, toOptions } from '@/lib/ichimoku-options';
 import { SlTrailField, slTrailBuiltIn } from '@/components/SlTrailField';
+import { IndiaTrailFields, trailChange, trailInputOf, trailValid } from '@/components/IndiaTrailFields';
 import { StopField } from '@/components/StopField';
 import { TargetField } from '@/components/TargetField';
 import { FvgFields } from '@/components/FvgFields';
@@ -28,10 +29,12 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
   const [stop, setStop] = useState(row.stopPoints ? String(row.stopPoints) : '');
   const [fvg, setFvg] = useState(() => fvgFromIndia(row));
   const [slTrail, setSlTrail] = useState(Boolean(row.slTrail));
+  const [trail, setTrail] = useState(() => trailInputOf(row));
   const valid = /^[1-9]\d*$/.test(lots.trim()) && Number(lots) % step === 0
     && (strategy?.noSlBuffer || /^\d+(\.\d+)?$/.test(buffer.trim()))
     && (!strategy?.configurable || ichimokuValid(options))
-    && stopValid(stop);
+    && stopValid(stop)
+    && (strategy?.noTrail || trailValid(trail));
 
   async function save() {
     const saved = await onSave({
@@ -41,6 +44,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       ...(strategy?.fvgEntries ? fvg : {}),
       ...(strategy && !strategy.fixedTarget ? { targetR, stopPoints: Number(stop) || 0 } : {}),
       ...(slTrailBuiltIn(row.strategyId) ? {} : { slTrail }),
+      ...(strategy?.noTrail ? {} : trailChange(row, trail)),
     });
     if (saved) onClose();
   }
@@ -63,11 +67,12 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       {strategy && !strategy.fixedTarget ? <StopField value={stop} onChange={setStop} targetR={targetR} /> : null}
       {stop ? <Text style={styles.muted}>The SL buffer is not used with your own SL.</Text> : null}
       {strategy && !strategy.fixedTarget ? <TargetField value={targetR} onChange={setTargetR} /> : null}
-      {row.trailRemoveTarget ? <Text style={styles.muted}>The target is not used: this strategy&apos;s trailing stop removes it.</Text> : null}
+      {trail.on && trail.removeTarget ? <Text style={styles.muted}>The target is not used: the trailing SL (R) below removes it.</Text> : null}
       <SlTrailField
         value={slTrail} onChange={setSlTrail} minLot="1 lot" builtIn={slTrailBuiltIn(row.strategyId)}
         note="With one target, TP1 is halfway to it; without a target it is 1:1."
       />
+      {strategy?.noTrail ? null : <IndiaTrailFields value={trail} onChange={setTrail} />}
       {strategy?.configurable ? <IchimokuFields value={options} onChange={setOptions} options /> : null}
         {strategy?.fvgEntries ? <FvgFields value={fvg} onChange={setFvg} /> : null}
       <Text style={styles.muted}>Used from the next trade. An open trade keeps its old settings.</Text>

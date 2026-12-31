@@ -11,6 +11,16 @@ const NUMBER = /^\d+(\.\d+)?$/;
 /** The settings to send; nothing when the trailing stop is off. */
 export const trailSettings = (input: TrailInput): TrailSettings => (input.on
   ? { trailStartR: Number(input.start), trailDistanceR: Number(input.distance), trailRemoveTarget: input.removeTarget } : {});
+/** The trailing stop of an added strategy, for its settings form. */
+export const trailInputOf = (row: TrailSettings): TrailInput => (row.trailDistanceR === undefined ? TRAIL_OFF
+  : { on: true, start: String(row.trailStartR ?? 0), distance: String(row.trailDistanceR), removeTarget: Boolean(row.trailRemoveTarget) });
+/** What to send to change it: nothing when it is the same; `trailDistanceR: null` turns it off. */
+export const trailChange = (row: TrailSettings, input: TrailInput): Record<string, unknown> => {
+  const now = trailSettings(input);
+  const same = now.trailDistanceR === row.trailDistanceR
+    && (!input.on || (now.trailStartR === (row.trailStartR ?? 0) && input.removeTarget === Boolean(row.trailRemoveTarget)));
+  return same ? {} : input.on ? { ...now } : { trailDistanceR: null };
+};
 export const trailValid = (input: TrailInput) =>
   !input.on || (NUMBER.test(input.start.trim()) && NUMBER.test(input.distance.trim()) && Number(input.distance) > 0);
 

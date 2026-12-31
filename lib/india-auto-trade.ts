@@ -76,6 +76,8 @@ export type IndiaStrategy = {
   evenLots?: boolean;
   /** Its exits depend on the lots; any number works. */
   sellsByLots?: boolean;
+  /** Has its own exits, so no trailing SL (R). */
+  noTrail?: boolean;
   /** Has the Ichimoku settings (StrategyOptions). */
   configurable?: boolean;
   /** Its FVG entries can be switched. */
