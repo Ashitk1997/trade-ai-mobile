@@ -5,13 +5,14 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { ConfirmActionModal } from '@/components/ConfirmActionModal';
+import { BulkLine, BulkTrail } from '@/components/IndiaBulk';
 import { IndiaBacktest } from '@/components/IndiaBacktest';
 import { IndiaOrderTest } from '@/components/IndiaOrderTest';
 import { IndiaPreview } from '@/components/IndiaPreview';
-import { SlTrailField } from '@/components/SlTrailField';
+import { SlTrailField, slTrailBuiltIn } from '@/components/SlTrailField';
 import { TargetField } from '@/components/TargetField';
 import { IndiaStrategyConfig } from '@/components/IndiaStrategyConfig';
-import { IndiaTrailFields, TRAIL_OFF, trailSettings, trailValid } from '@/components/IndiaTrailFields';
+import { IndiaTrailFields, TRAIL_OFF, trailChange, type TrailInput, trailSettings, trailValid } from '@/components/IndiaTrailFields';
 import { alpha, Badge, type BadgeTone, EmptyBox, LevelBar, SectionTitle } from '@/components/IndiaUi';
 import { TelegramOnly } from '@/components/TelegramOnly';
 import { Card, Hint, PrimaryButton, Screen } from '@/components/ui';
@@ -20,14 +21,14 @@ import { useAppTheme } from '@/context/AppThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { IndiaIndexPicker, IndiaStrategyPicker } from '@/components/IndiaIndexPicker';
 import {
-  addForEach, combos, initialPicks, initialStrategies, joinResults, pickerNotes, picksValid, raisedNote, rowBody, type Combo,
+  addForEach, changeEach, combos, initialPicks, initialStrategies, joinResults, pickerNotes, picksValid, raisedNote, rowBody, type Combo,
 } from '@/lib/india-index-picks';
 import { aboutPremium, changedOptions } from '@/lib/ichimoku-options';
 import { alertsFetch } from '@/lib/india-strategies';
 import { useThemedStyles } from '@/hooks/useThemedStyles';
 import {
   exitLabel, indiaFetch, istTime, loginReturn, openPnl, rupees, trailText,
-  type IndiaOverview, type IndiaTrade,
+  type IndiaDeployment, type IndiaOverview, type IndiaTrade,
 } from '@/lib/india-auto-trade';
 
 const REFRESH_MS = 3_000;
@@ -156,6 +157,21 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, returnedId]);
 
+  /** One change on many strategies at once. */
+  async function changeAll<T>(rows: T[], nameOf: (row: T) => string, send: (row: T) => Promise<unknown>, done: string) {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const result = await changeEach(rows, nameOf, send, done);
+      await load();
+      setNotice(result.notice);
+      setActionError(result.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refresh() {
     setRefreshing(true);
     await load();
@@ -163,6 +179,21 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
   }
 
   const strategyName = (id: string) => data?.options.strategies.find((s) => s.id === id)?.name ?? id;
+  const rowName = (row: IndiaDeployment) => `${strategyName(row.strategyId)} ${row.underlying}`;
+  const deployments = data?.deployments ?? [];
+  /** Real orders are started one by one, never with "Start all". */
+  const startable = deployments.filter((row) => !row.enabled && row.mode !== 'LIVE');
+  const stepRows = deployments.filter((row) => !slTrailBuiltIn(row.strategyId));
+  const trailRows = deployments.filter((row) => !data?.options.strategies.find((s) => s.id === row.strategyId)?.noTrail);
+  const setRunning = (enabled: boolean) => void changeAll(
+    enabled ? startable : deployments.filter((row) => row.enabled), rowName, (row) => indiaFetch(`deployments/${row._id}`, token!, 'PATCH', { enabled }), enabled ? 'Started' : 'Stopped',
+  );
+  const setSlTrail = (slTrail: boolean) => void changeAll(
+    stepRows.filter((row) => Boolean(row.slTrail) !== slTrail), rowName, (row) => indiaFetch(`deployments/${row._id}`, token!, 'PATCH', { slTrail }), slTrail ? 'SL trail at TP1 on' : 'SL trail at TP1 off',
+  );
+  const setTrail = (trail: TrailInput) => void changeAll(
+    trailRows.filter((row) => Object.keys(trailChange(row, trail)).length), rowName, (row) => indiaFetch(`deployments/${row._id}`, token!, 'PATCH', trailChange(row, trail)), trail.on ? 'Trailing SL (R) set' : 'Trailing SL (R) off',
+  );
   const tone = (value: number) => (value > 0 ? styles.profit : value < 0 ? styles.loss : null);
   const open = data?.active.filter((t) => t.status === 'OPEN') ?? [];
   const floating = open.reduce((sum, t) => sum + openPnl(t), 0);
@@ -332,6 +363,24 @@ export default function IndiaAutoTradeScreen({ header }: { header?: ReactNode } 
                 </>
               )}
               {data.deployments.length === 0 ? <EmptyBox>No strategy added yet.</EmptyBox> : null}
+              {deployments.length > 1 ? (
+                <>
+                  <BulkLine
+                    label="Strategies" note={deployments.some((row) => !row.enabled && row.mode === 'LIVE') ? 'start LIVE ones one by one' : undefined} on={running} total={deployments.length}
+                    startable={data.account && data.planAllowed ? startable.length : 0} busy={busy} onText="Start all" offText="Stop all" onSet={setRunning}
+                    confirmOff="No new trade is taken until you start them again, and setups that still wait for their entry are cancelled. Open trades are managed to their exit."
+                  />
+                  {stepRows.length ? (
+                    <BulkLine
+                      label="SL trail at TP1" note="closes 50% at TP1 and moves the SL to the entry" on={stepRows.filter((row) => row.slTrail).length}
+                      total={stepRows.length} busy={busy} onSet={setSlTrail}
+                    />
+                  ) : null}
+                  {trailRows.length ? (
+                    <BulkTrail on={trailRows.filter((row) => row.trailDistanceR !== undefined).length} total={trailRows.length} busy={busy} onApply={setTrail} />
+                  ) : null}
+                </>
+              ) : null}
               {data.deployments.map((row) => {
                 const blocked = !row.enabled && (!data.account || !data.planAllowed);
                 const rate = row.stats.trades ? Math.round((100 * row.stats.wins) / row.stats.trades) : 0;

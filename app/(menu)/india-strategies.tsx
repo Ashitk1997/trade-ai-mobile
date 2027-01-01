@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { BulkLine } from '@/components/IndiaBulk';
 import { IndiaDailyReport } from '@/components/IndiaDailyReport';
 import { IndiaIndexPicker, IndiaStrategyPicker } from '@/components/IndiaIndexPicker';
 import { alpha, Badge, EmptyBox, SectionTitle } from '@/components/IndiaUi';
@@ -16,7 +17,7 @@ import { useThemedStyles } from '@/hooks/useThemedStyles';
 import { apiFetch } from '@/lib/api';
 import { indiaFetch, istTime } from '@/lib/india-auto-trade';
 import {
-  addForEach, combos, initialPicks, initialStrategies, joinResults, pickerNotes, picksValid, raisedNote, rowBody, type Combo,
+  addForEach, changeEach, combos, initialPicks, initialStrategies, joinResults, pickerNotes, picksValid, raisedNote, rowBody, type Combo,
 } from '@/lib/india-index-picks';
 import { sortByYear, YEAR_NOTES, type YearResult, type YearSort } from '@/lib/year-results';
 import {
@@ -128,6 +129,21 @@ export default function IndiaStrategiesScreen({ header }: { header?: ReactNode }
     }
   };
 
+  /** One change on many strategies at once. */
+  async function changeAll<T>(rows: T[], nameOf: (row: T) => string, send: (row: T) => Promise<unknown>, done: string) {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const result = await changeEach(rows, nameOf, send, done);
+      await load();
+      setNotice(result.notice);
+      setActionError(result.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refresh() {
     setRefreshing(true);
     await load();
@@ -135,6 +151,13 @@ export default function IndiaStrategiesScreen({ header }: { header?: ReactNode }
   }
 
   const on = data?.settings.filter((row) => row.enabled).length ?? 0;
+  const alertName = (row: AlertSetting) => `${row.strategyName} ${row.underlying}`;
+  const setAlerts = (enabled: boolean) => void changeAll(
+    data?.settings.filter((row) => row.enabled !== enabled) ?? [], alertName, (row) => alertsFetch(`settings/${row.id}`, token!, 'PATCH', { enabled }), enabled ? 'Alerts on' : 'Alerts off',
+  );
+  const setFree = (sendFree: boolean) => void changeAll(
+    data?.settings.filter((row) => (row.sendFree !== false) !== sendFree) ?? [], alertName, (row) => alertsFetch(`settings/${row.id}`, token!, 'PATCH', { sendFree }), sendFree ? 'Free group on' : 'Free group off',
+  );
   const live = data?.signals.filter((s) => s.status === 'WAITING' || s.status === 'OPEN').length ?? 0;
   const chatSet = Boolean(data?.channel.telegramChatId);
 
@@ -194,6 +217,22 @@ export default function IndiaStrategiesScreen({ header }: { header?: ReactNode }
               <IndiaDailyReport data={data} />
               <SectionTitle title="My alerts" count={data.settings.length} />
               {data.settings.length === 0 ? <EmptyBox>No alert yet. Add one below.</EmptyBox> : null}
+              {data.settings.length > 1 ? (
+                <>
+                  <BulkLine
+                    label="Alerts" on={on} total={data.settings.length} startable={data.planAllowed ? undefined : 0} busy={busy} onSet={setAlerts}
+                    confirmOff="No new alert is found until you switch them on again, and setups that still wait for their entry are cancelled. Open alerts are followed to their exit."
+                  />
+                  {data.channel.freeChatId ? (
+                    <TelegramOnly>
+                      <BulkLine
+                        label="Free group" note="for trades entered from now on" on={data.settings.filter((row) => row.sendFree !== false).length}
+                        total={data.settings.length} busy={busy} onSet={setFree}
+                      />
+                    </TelegramOnly>
+                  ) : null}
+                </>
+              ) : null}
               {data.settings.map((row) => <AlertRow key={row.id} row={row} data={data} busy={busy} act={act} groups={groups ?? []} />)}
               <SectionTitle title="Add an alert" />
               <AddAlert key={picked} data={data} busy={busy} addMany={addMany} initial={picked} groups={groups ?? []} />
