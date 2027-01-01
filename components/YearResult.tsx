@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ThemeColors } from '@/constants/theme';
@@ -39,8 +39,7 @@ export function YearResultBox({ results, strategyId, currency }: { results: Year
         <Text style={[styles.head, styles.rate]}>Trades</Text>
       </View>
       {rows.map((row) => (
-        <Fragment key={`${row.market}-${row.timeframe}`}>
-        <View style={styles.line}>
+        <View key={`${row.market}-${row.timeframe}`} style={styles.line}>
           <Text style={[styles.value, styles.name]}>{row.market}</Text>
           <Text style={[styles.value, styles.rate]}>{row.trades ? `${Math.round(row.winRate)}%` : '—'}</Text>
           <View style={styles.net}>
@@ -49,18 +48,6 @@ export function YearResultBox({ results, strategyId, currency }: { results: Year
           </View>
           <Text style={[styles.value, styles.rate]}>{row.trades}</Text>
         </View>
-        {row.trades && row.realistic ? (
-          <View style={styles.line} accessible>
-            <Text style={[styles.head, styles.name]}>Realistic</Text>
-            <Text style={[styles.value, styles.rate]}>{Math.round(row.realistic.winRate)}%</Text>
-            <View style={styles.net}>
-              <Text style={[styles.value, styles.right, tone(row.realistic.net)]}>{netText({ ...row, net: row.realistic.net })}</Text>
-              {row.realistic.money === undefined ? null : <Text style={[styles.money, styles.right, tone(row.realistic.money)]}>{moneyText({ money: row.realistic.money, currency })}</Text>}
-            </View>
-            <Text style={[styles.value, styles.rate]}>{row.realistic.trades}</Text>
-          </View>
-        ) : null}
-        </Fragment>
       ))}
       {total ? (
         <View style={[styles.line, styles.all]}>

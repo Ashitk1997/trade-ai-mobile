@@ -20,8 +20,6 @@ type IndiaRow = {
 type ForexRow = {
   strategyId: string; name: string; side: string; symbol: string; timeframe: string; trades: number; winRate: number;
   profitFactor: number | null; netPips: number; maxDrawdownPips: number; cells?: PeriodCell[];
-  /** The same trades followed on smaller candles, after the spread. Missing in older results. */
-  realistic?: { trades: number; winRate: number; profitFactor: number | null; netPips: number; maxDrawdownPips: number; cells?: PeriodCell[] };
 };
 /** Only when dates were asked. `stored`: all the days there are. `ready` false: the dates work after the next daily backtest. */
 type AskedDates = { stored?: { from: string; to: string }; ready?: boolean; cell?: 'DAY' | 'WEEK' };
@@ -44,7 +42,7 @@ const PRESETS: Array<{ id: Preset; label: string; days: number }> = [
 const istDay = (back = 0) => new Date(Date.now() + 5.5 * 3_600_000 - back * 86_400_000).toISOString().slice(0, 10);
 const isDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`));
 /** `mine`: the user's own closed trades of the same dates (gold). */
-type Row = { id: string; mine?: ForexStrategyRow; key: string; name: string; side: string; market: string; tf: string; trades: number; winRate: number; pf: number | null; net: number; netText: string; extra?: string; drawdown?: string; cells?: PeriodCell[]; /** Dollars of the realistic result for 0.01 lot. */ real?: number };
+type Row = { id: string; mine?: ForexStrategyRow; key: string; name: string; side: string; market: string; tf: string; trades: number; winRate: number; pf: number | null; net: number; netText: string; extra?: string; drawdown?: string; cells?: PeriodCell[]; };
 
 type SortKey = 'winRate' | 'net' | 'pf' | 'trades' | 'name' | 'ownNet' | 'ownWinRate' | 'ownTrades';
 const OWN_SORTS: Array<{ key: SortKey; label: string }> = [{ key: 'ownNet', label: 'Your net' }, { key: 'ownWinRate', label: 'Your win rate' }, { key: 'ownTrades', label: 'Your trades' }];
@@ -82,7 +80,6 @@ export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean
   const [market, setMarket] = useState<Market>('india');
   const [all, setAll] = useState(false);
   const [view, setView] = useState<'chart' | 'table'>('chart');
-  const [kind, setKind] = useState<'original' | 'realistic'>('original');
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Sort<SortKey> | null>(null);
   const sort: Sort<SortKey> = picked ?? { key: market === 'india' ? 'pf' : 'winRate', down: true };
@@ -156,10 +153,7 @@ export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean
         netText: `${signed(r.netPoints)} pts`, drawdown: `${num(r.maxDrawdownPoints)} pts`, cells: r.cells,
         extra: r.estimateInr === undefined ? undefined : `${r.estimateInr >= 0 ? '+' : '−'}₹${Math.abs(r.estimateInr).toLocaleString('en-IN')}`,
       }))
-      : ((market === 'gold' ? data?.forexEngine?.rows : data?.forex?.rows) ?? []).map((row) => ({
-        ...row, ...(kind === 'realistic' ? row.realistic : undefined), real: row.realistic && usdAtMicroLot(row.symbol, row.realistic.netPips),
-      })).map((r) => ({
-        real: r.real,
+      : ((market === 'gold' ? data?.forexEngine?.rows : data?.forex?.rows) ?? []).map((r) => ({
         id: r.strategyId, mine: mine.get(r.strategyId), key: `${r.strategyId}-${r.symbol}`, name: r.name, side: r.side === 'BOTH' ? 'BUY/SELL' : r.side, market: r.symbol, tf: r.timeframe, trades: r.trades,
         winRate: r.winRate, pf: r.profitFactor, net: r.netPips, netText: `${signed(r.netPips)} pips`, drawdown: `${num(r.maxDrawdownPips)} pips`, cells: r.cells,
         extra: r.symbol.toUpperCase().endsWith('USD') ? `${usdText(usdAtMicroLot(r.symbol, r.netPips))} · 0.01 lot` : undefined,
@@ -181,12 +175,10 @@ export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean
         default: return r.trades ? r[picked.key] : undefined;
       }
     }, picked.down);
-  }, [data, market, picked, own, running, names, kind]);
+  }, [data, market, picked, own, running, names]);
 
   const set = market === 'gold' ? data?.forexEngine : data?.[market];
   const showOwn = market === 'gold';
-  const hasRealistic = market !== 'india' && Boolean((market === 'gold' ? data?.forexEngine : data?.forex)?.rows.some((row) => row.realistic));
-  const showReal = hasRealistic && kind === 'original';
   const stored = set && 'stored' in set ? set.stored : undefined;
   const waiting = Boolean(set && 'ready' in set && set.ready === false);
   const outside = Boolean(stored && !waiting && (to < stored.from || from > stored.to));
@@ -256,22 +248,6 @@ export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean
           </Pressable>
         ))}
       </View>
-      {hasRealistic ? (
-        <>
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {([['original', 'Original backtest'], ['realistic', 'Realistic result']] as const).map(([id, label]) => (
-              <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: kind === id }} style={[styles.tab, kind === id && styles.tabOn]} onPress={() => setKind(id)}>
-                <Text style={[styles.tabText, kind === id && styles.tabTextOn]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.muted}>
-            {kind === 'realistic'
-              ? 'The same entries, but each trade is followed on smaller candles and pays the spread. This is closer to what auto trade can earn.'
-              : 'The original backtest can show too much profit on strategies with a trailing SL. Compare it with the realistic result.'}
-          </Text>
-        </>
-      ) : null}
       <View style={styles.when}>
         <Text style={[styles.muted, styles.ownText]}>{when || (loading ? 'Loading…' : '')}</Text>
         <View style={{ opacity: loading ? 1 : 0 }}><ActivityIndicator size="small" /></View>
@@ -295,7 +271,7 @@ export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean
                 <View style={styles.facts}>
                   {([
                     ['Net', detail.netText], [market === 'india' ? 'Est. ₹ (2 lots)' : 'P&L $', detail.extra ?? '—'], 
-                    ...(showReal ? [['Realistic $', usdText(detail.real)]] : []), ['Win rate', `${detail.winRate.toFixed(1)}%`],
+                    ['Win rate', `${detail.winRate.toFixed(1)}%`],
                     ['Profit factor', detail.pf === null ? 'no losses' : detail.pf.toFixed(2)], ['Trades', String(detail.trades)], ['Max drawdown', detail.drawdown ?? '—'],
                     ...(showOwn ? [['Your trades', !own ? '—' : detail.mine?.trades ? `${detail.mine.trades} · ${detail.mine.winRate}% · ${signed(detail.mine.net)} pips` : 'None']] : []),
                   ] as Array<[string, string]>).map(([label, value]) => (
@@ -343,9 +319,6 @@ export function StrategyPerformance({ indiaOnly = false }: { indiaOnly?: boolean
               <Text style={styles.stat}>Win {r.winRate.toFixed(1)}%</Text>
               <Text style={styles.stat}>PF {!r.trades ? '—' : r.pf === null ? '∞' : r.pf.toFixed(2)}</Text>
             </View> : null}
-            {showReal && r.real !== undefined ? (
-              <Text style={styles.muted}>Realistic: <Text style={r.real > 0 ? styles.profit : r.real < 0 ? styles.loss : null}>{usdText(r.real)}</Text> · 0.01 lot, after spread</Text>
-            ) : null}
             {showOwn ? (
               <View style={[styles.rowTop, styles.own]}>
                 <Text style={[styles.muted, styles.ownText]}>
